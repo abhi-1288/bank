@@ -1,0 +1,160 @@
+import "server-only";
+import { query, queryOne, withTenant } from "@/lib/db/pool";
+import { getTenantByCode } from "@/lib/tenant/resolve";
+import { verifyPassword } from "@/lib/auth/password";
+import { createBankingSession, createPlatformSession } from "@/lib/auth/session";
+import { writePlatformAudit, writeTenantAudit } from "@/lib/audit/audit";
+import { rateLimit } from "@/lib/cache/store";
+import type { Portal } from "@/lib/rbac/permissions";
+
+export class LoginError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const MAX_FAILURES = 5;
+const LOCK_MINUTES = 15;
+
+function userTypeForPortal(portal: Portal): "EMPLOYEE" | "CUSTOMER" | null {
+  if (portal === "HEAD_OFFICE" || portal === "BRANCH") return "EMPLOYEE";
+  if (portal === "CUSTOMER") return "CUSTOMER";
+  return null;
+}
+
+export async function authenticate(input: {
+  email: string;
+  password: string;
+  portal: Portal;
+  tenantCode?: string;
+  ip?: string;
+  userAgent?: string;
+}): Promise<{ cookie: string; portal: Portal; displayName: string; tenantCode: string | null }> {
+  const rate = await rateLimit(`auth:login:${input.ip ?? "unknown"}:${input.email}`, 10, 300);
+  if (!rate.allowed) throw new LoginError("RATE_LIMITED", 429, "Too many login attempts. Try again later.");
+
+  if (input.portal === "PLATFORM") {
+    const user = await queryOne<{ platform_user_id: string; email: string; display_name: string }>(
+      `SELECT platform_user_id, email, display_name FROM platform.platform_users
+        WHERE email = $1 AND status = 'ACTIVE'`,
+      [input.email],
+    );
+    const cred = user
+      ? await queryOne<{ password_hash: string; failed_attempts: number; locked_until: Date | null }>(
+          `SELECT password_hash, failed_attempts, locked_until FROM platform.platform_credentials WHERE platform_user_id = $1`,
+          [user.platform_user_id],
+        )
+      : null;
+
+    if (!user || !cred) throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+    if (cred.locked_until && new Date(cred.locked_until).getTime() > Date.now()) {
+      throw new LoginError("ACCOUNT_LOCKED", 423, "Account temporarily locked.");
+    }
+    if (!(await verifyPassword(cred.password_hash, input.password))) {
+      const failures = cred.failed_attempts + 1;
+      const lockedUntil = failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+      await query(
+        `UPDATE platform.platform_credentials SET failed_attempts = $2, locked_until = $3, updated_at = now()
+          WHERE platform_user_id = $1`,
+        [user.platform_user_id, lockedUntil ? 0 : failures, lockedUntil],
+      );
+      await writePlatformAudit({
+        actorId: user.platform_user_id,
+        actorType: "PLATFORM_USER",
+        action: "AUTH.LOGIN.FAILED",
+        payload: { reason: "BAD_PASSWORD" },
+      });
+      throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+    }
+
+    await query(
+      `UPDATE platform.platform_credentials SET failed_attempts = 0, locked_until = NULL, updated_at = now()
+        WHERE platform_user_id = $1`,
+      [user.platform_user_id],
+    );
+    const cookie = await createPlatformSession({ platformUserId: user.platform_user_id, ip: input.ip, userAgent: input.userAgent });
+    await writePlatformAudit({
+      actorId: user.platform_user_id,
+      actorType: "PLATFORM_USER",
+      action: "AUTH.LOGIN",
+      payload: { portal: input.portal },
+    });
+    return { cookie, portal: "PLATFORM", displayName: user.display_name, tenantCode: null };
+  }
+
+  const userType = userTypeForPortal(input.portal);
+  if (!userType) throw new LoginError("INVALID_PORTAL", 400, "Unsupported portal.");
+  if (!input.tenantCode) throw new LoginError("TENANT_REQUIRED", 400, "tenantCode is required for bank logins.");
+
+  const tenant = await getTenantByCode(input.tenantCode);
+  if (!tenant || tenant.status !== "ACTIVE") throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+
+  const user = await withTenant(tenant.tenant_id, (client) =>
+    client
+      .query<{ user_id: string; email: string; display_name: string }>(
+        `SELECT user_id, email, display_name FROM banking.users
+          WHERE tenant_id = $1 AND email = $2 AND user_type = $3 AND status = 'ACTIVE'`,
+        [tenant.tenant_id, input.email, userType],
+      )
+      .then((r) => r.rows[0] ?? null),
+  );
+  const cred = user
+    ? await withTenant(tenant.tenant_id, (client) =>
+        client
+          .query<{ password_hash: string; failed_attempts: number; locked_until: Date | null }>(
+            `SELECT password_hash, failed_attempts, locked_until FROM banking.credentials WHERE tenant_id = $1 AND user_id = $2`,
+            [tenant.tenant_id, user.user_id],
+          )
+          .then((r) => r.rows[0] ?? null),
+      )
+    : null;
+
+  if (!user || !cred) throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+  if (cred.locked_until && new Date(cred.locked_until).getTime() > Date.now()) {
+    throw new LoginError("ACCOUNT_LOCKED", 423, "Account temporarily locked.");
+  }
+  if (!(await verifyPassword(cred.password_hash, input.password))) {
+    const failures = cred.failed_attempts + 1;
+    const lockedUntil = failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+    await withTenant(tenant.tenant_id, (client) =>
+      client.query(
+        `UPDATE banking.credentials SET failed_attempts = $2, locked_until = $3, updated_at = now()
+          WHERE tenant_id = $1 AND user_id = $4`,
+        [tenant.tenant_id, lockedUntil ? 0 : failures, lockedUntil, user.user_id],
+      ),
+    );
+    await writeTenantAudit(tenant.tenant_id, {
+      actorId: user.user_id,
+      actorType: userType,
+      action: "AUTH.LOGIN.FAILED",
+      payload: { reason: "BAD_PASSWORD" },
+    });
+    throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+  }
+
+  await withTenant(tenant.tenant_id, (client) =>
+    client.query(
+      `UPDATE banking.credentials SET failed_attempts = 0, locked_until = NULL, updated_at = now()
+        WHERE tenant_id = $1 AND user_id = $2`,
+      [tenant.tenant_id, user.user_id],
+    ),
+  );
+  const cookie = await createBankingSession({
+    tenantId: tenant.tenant_id,
+    userId: user.user_id,
+    portal: input.portal,
+    ip: input.ip,
+    userAgent: input.userAgent,
+  });
+  await writeTenantAudit(tenant.tenant_id, {
+    actorId: user.user_id,
+    actorType: userType,
+    action: "AUTH.LOGIN",
+    payload: { portal: input.portal },
+  });
+  return { cookie, portal: input.portal, displayName: user.display_name, tenantCode: tenant.tenant_code };
+}
