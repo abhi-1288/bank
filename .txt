@@ -1,0 +1,8 @@
+Enter your environment variable to continue
+Name	Value	Actions
+REDIS_URL
+Secret value
+ACCESS_TOKEN_TTL_MINUTES
+Secret value
+ABSOLUTE_SESSION_HOURS
+Secret value
