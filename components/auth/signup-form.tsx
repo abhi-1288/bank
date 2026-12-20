@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/feedback";
@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 
 export function SignupForm() {
   const router = useRouter();
+  const [contactMode, setContactMode] = useState<"email" | "mobile">("email");
   const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function SignupForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           displayName: displayName.trim(),
-          email: email.trim(),
+          identifier: identifier.trim(),
           password,
         }),
       });
@@ -43,7 +44,7 @@ export function SignupForm() {
         setError(data.detail ?? data.title ?? "Sign up failed. Check your details and try again.");
         return;
       }
-      router.push(data.redirectTo ?? "/platform");
+      router.push(data.redirectTo ?? "/bank-admin/setup");
       router.refresh();
     } catch {
       setError("Unable to reach the server. Please try again.");
@@ -59,7 +60,8 @@ export function SignupForm() {
           {error}
         </Alert>
       ) : null}
-      <Field label="Full name" htmlFor="displayName">
+
+      <Field label="Owner full name" htmlFor="displayName">
         <div className="relative">
           <UserRound className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
           <Input
@@ -68,7 +70,7 @@ export function SignupForm() {
             className="pl-10"
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="Alex Rivera"
+            placeholder="e.g. Rajesh Kumar"
             autoComplete="name"
             minLength={2}
             maxLength={120}
@@ -76,22 +78,67 @@ export function SignupForm() {
           />
         </div>
       </Field>
-      <Field label="Work email" htmlFor="email">
-        <div className="relative">
-          <Mail className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-          <Input
-            id="email"
-            type="email"
-            className="pl-10"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="name@synthetic.example.invalid"
-            autoComplete="email"
-            maxLength={254}
-            required
-          />
+
+      <div className="space-y-2">
+        <div className="flex items-center gap-1 rounded-lg bg-surface2 p-1 w-fit">
+          <button
+            type="button"
+            onClick={() => {
+              setContactMode("email");
+              setIdentifier("");
+            }}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+              contactMode === "email" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+            )}
+          >
+            Use Email
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContactMode("mobile");
+              setIdentifier("");
+            }}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+              contactMode === "mobile" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+            )}
+          >
+            Use Mobile
+          </button>
         </div>
-      </Field>
+
+        <Field
+          label={contactMode === "email" ? "Email address" : "Mobile number"}
+          htmlFor="identifier"
+          hint={
+            contactMode === "email"
+              ? "You can sign in with this email after creating your bank."
+              : "Enter a 10-digit mobile number (with optional +91 country code)."
+          }
+        >
+          <div className="relative">
+            {contactMode === "email" ? (
+              <Mail className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
+            ) : (
+              <Phone className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
+            )}
+            <Input
+              id="identifier"
+              type={contactMode === "email" ? "email" : "tel"}
+              className="pl-10"
+              value={identifier}
+              onChange={(event) => setIdentifier(event.target.value)}
+              placeholder={contactMode === "email" ? "owner@yourbank.com" : "+91 9876543210"}
+              autoComplete={contactMode === "email" ? "email" : "tel"}
+              maxLength={254}
+              required
+            />
+          </div>
+        </Field>
+      </div>
+
       <Field label="Password" htmlFor="password" hint="Minimum 8 characters">
         <div className="relative">
           <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
@@ -108,6 +155,7 @@ export function SignupForm() {
           />
         </div>
       </Field>
+
       <Field label="Confirm password" htmlFor="confirmPassword">
         <div className="relative">
           <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
@@ -124,19 +172,18 @@ export function SignupForm() {
           />
         </div>
       </Field>
-      <Button type="submit" size="lg" className={cn("w-full")} disabled={loading}>
-        {loading ? "Creating account…" : "Create account"}
+
+      <Button type="submit" size="lg" className="w-full" disabled={loading}>
+        {loading ? "Creating account…" : "Continue to Bank Setup"}
         {!loading ? <ArrowRight className="size-4" aria-hidden /> : null}
       </Button>
+
       <div className="border-t border-line pt-4 text-center text-sm text-muted">
         Already have an account?{" "}
         <Link href="/login" className="font-semibold text-brand hover:underline">
           Sign in
         </Link>
       </div>
-      <p className="text-center text-[11px] leading-relaxed text-muted">
-        Development environment only. Registers a Platform Admin account with synthetic identity details.
-      </p>
     </form>
   );
 }

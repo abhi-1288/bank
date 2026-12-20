@@ -1,48 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
-import { signupPlatformAdmin } from "@/lib/auth/signup";
-import { signupSchema } from "@/lib/validation";
-import { isDbUnavailableError } from "@/lib/db/pool";
+import { applySessionCookie, createSandboxSession } from "@/lib/auth/session";
+import { registerBankOwner } from "@/lib/bank-engine/store";
 import { badRequest, problem, validationErrors } from "@/lib/http/problem";
-import { applySessionCookie } from "@/lib/auth/session";
+import { signupSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
 
   if (!parsed.success) {
-    return badRequest("Signup payload is invalid.", validationErrors(parsed.error.issues));
+    return badRequest("Please enter valid signup details.", validationErrors(parsed.error.issues));
   }
 
+  const identifier = (parsed.data.identifier ?? parsed.data.email ?? "").trim();
+
   try {
-    const result = await signupPlatformAdmin({
-      email: parsed.data.email,
+    const user = registerBankOwner({
+      fullName: parsed.data.displayName,
+      identifier,
       password: parsed.data.password,
-      displayName: parsed.data.displayName,
-      ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
-      userAgent: request.headers.get("user-agent") ?? undefined,
     });
 
-    const response = NextResponse.json({
-      redirectTo: "/platform",
-      displayName: result.displayName,
-      tenantCode: null,
-      portal: "PLATFORM",
+    const cookie = createSandboxSession({
+      userId: user.id,
+      portal: "BANK_ADMIN",
+      bankId: null,
+      deviceLabel: request.headers.get("user-agent")?.slice(0, 60) || "Web Browser",
     });
-    applySessionCookie(response, result.cookie);
+
+    const response = NextResponse.json(
+      {
+        redirectTo: "/bank-admin/setup",
+        displayName: user.displayName,
+        portal: "BANK_ADMIN",
+        onboardingComplete: false,
+      },
+      { status: 201 },
+    );
+    applySessionCookie(response, cookie);
     return response;
   } catch (error) {
-    if (isDbUnavailableError(error)) {
-      return problem(
-        503,
-        "DATABASE_UNAVAILABLE",
-        "Database unavailable",
-        "PostgreSQL is not reachable in this environment. Configure DATABASE_URL or provision Cloud SQL to enable sign-up.",
-      );
-    }
-    if (error instanceof Error) {
-      const code = (error as { code?: string }).code ?? "SIGNUP_FAILED";
-      return problem(400, code, "Signup failed", error.message);
-    }
-    throw error;
+    const msg = error instanceof Error ? error.message : "Signup failed.";
+    return problem(400, "SIGNUP_FAILED", "Signup failed", msg);
   }
 }

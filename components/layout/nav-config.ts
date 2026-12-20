@@ -1,4 +1,5 @@
 import type { Portal } from "@/lib/rbac/permissions";
+import type { Dictionary } from "@/lib/i18n/translations";
 
 export type IconName =
   | "dashboard"
@@ -9,60 +10,99 @@ export type IconName =
   | "wallet"
   | "user"
   | "clock"
-  | "file";
+  | "file"
+  | "layers"
+  | "book"
+  | "chart"
+  | "alert"
+  | "creditCard"
+  | "banknote"
+  | "arrowLeftRight"
+  | "landmark"
+  | "settings"
+  | "checkSquare"
+  | "code"
+  | "briefcase";
 
 export interface NavItem {
   label: string;
+  labelKey?: keyof Dictionary["nav"];
   href: string;
   icon: IconName;
   permission?: string;
 }
 
-export const PORTAL_META: Record<Portal, { label: string; short: string; base: string; description: string }> = {
+export const PORTAL_META: Record<
+  Portal,
+  { label: string; short: string; base: string; description: string }
+> = {
   PLATFORM: {
     label: "Platform Admin",
     short: "Platform",
     base: "/platform",
-    description: "Tenant provisioning, platform health and operator control plane.",
+    description: "Tenant provisioning, bank admin bootstrap, health, and platform audit logs.",
+  },
+  BANK_ADMIN: {
+    label: "Bank Admin",
+    short: "Bank Admin",
+    base: "/bank-admin",
+    description: "Branding, product catalog, account numbering, RBAC, and workflow rules.",
   },
   HEAD_OFFICE: {
     label: "Head Office",
     short: "Head Office",
     base: "/head-office",
-    description: "Bank-wide configuration, people, branches and oversight.",
+    description: "Bank-wide overview, branches/IFSC, employees, approvals, ledger, compliance, and reports.",
   },
   BRANCH: {
     label: "Branch",
     short: "Branch",
     base: "/branch",
-    description: "Customer service and daily branch operations.",
+    description: "Customer onboarding, KYC, teller cash management, vault, servicing, and branch queue.",
   },
   CUSTOMER: {
     label: "Customer Banking",
     short: "Customer",
     base: "/customer",
-    description: "Your accounts, payments and service requests.",
+    description: "Accounts, transfers, UPI/FASTag sandbox, FD/RD, loans, cards, statements, and disputes.",
   },
 };
 
 export const NAV_ITEMS: Record<Portal, NavItem[]> = {
   PLATFORM: [
-    { label: "Overview", href: "/platform", icon: "dashboard" },
-    { label: "Tenant Banks", href: "/platform/tenants", icon: "building", permission: "platform.tenant.read" },
-    { label: "System Health", href: "/platform/health", icon: "activity", permission: "platform.health.read" },
+    { label: "Overview", labelKey: "overview", href: "/platform", icon: "dashboard" },
+    { label: "Tenant Banks", labelKey: "tenants", href: "/platform/tenants", icon: "building", permission: "platform.tenant.read" },
+    { label: "System Health", labelKey: "health", href: "/platform/health", icon: "activity", permission: "platform.health.read" },
+    { label: "API Docs", labelKey: "apiDocs", href: "/api-docs", icon: "code" },
+  ],
+  BANK_ADMIN: [
+    { label: "Overview", labelKey: "overview", href: "/bank-admin", icon: "dashboard" },
+    { label: "Products", labelKey: "products", href: "/bank-admin/products", icon: "layers" },
+    { label: "Numbering & Rules", labelKey: "workflows", href: "/bank-admin/settings", icon: "settings" },
+    { label: "API Docs", labelKey: "apiDocs", href: "/api-docs", icon: "code" },
   ],
   HEAD_OFFICE: [
-    { label: "Overview", href: "/head-office", icon: "dashboard" },
-    { label: "Branches", href: "/head-office/branches", icon: "building", permission: "tenant.branch.read" },
-    { label: "Employees", href: "/head-office/employees", icon: "users", permission: "tenant.employee.read" },
-    { label: "Access Control", href: "/head-office/access", icon: "shield", permission: "tenant.role.read" },
+    { label: "Overview", labelKey: "overview", href: "/head-office", icon: "dashboard" },
+    { label: "Branches & IFSC", labelKey: "branches", href: "/head-office/branches", icon: "building" },
+    { label: "Employees", labelKey: "employees", href: "/head-office/employees", icon: "users" },
+    { label: "Approvals", labelKey: "approvals", href: "/head-office/approvals", icon: "checkSquare" },
+    { label: "General Ledger", labelKey: "ledger", href: "/head-office/ledger", icon: "book" },
+    { label: "Reports", labelKey: "reports", href: "/head-office/reports", icon: "chart" },
+    { label: "Compliance & Risk", labelKey: "compliance", href: "/head-office/compliance", icon: "alert" },
+    { label: "Access Control", labelKey: "access", href: "/head-office/access", icon: "shield" },
   ],
   BRANCH: [
-    { label: "Overview", href: "/branch", icon: "dashboard" },
-    { label: "Customers", href: "/branch/customers", icon: "users", permission: "tenant.customer.read" },
+    { label: "Overview", labelKey: "overview", href: "/branch", icon: "dashboard" },
+    { label: "Customers", labelKey: "customers", href: "/branch/customers", icon: "users" },
+    { label: "Teller & Cash", labelKey: "cash", href: "/branch/cash", icon: "banknote" },
+    { label: "Operations", labelKey: "operations", href: "/branch/operations", icon: "checkSquare" },
   ],
   CUSTOMER: [
-    { label: "Overview", href: "/customer", icon: "dashboard" },
-    { label: "My Profile", href: "/customer/profile", icon: "user" },
+    { label: "Overview", labelKey: "overview", href: "/customer", icon: "dashboard" },
+    { label: "Transfers & UPI", labelKey: "payments", href: "/customer/payments", icon: "arrowLeftRight" },
+    { label: "Deposits & Loans", labelKey: "depositsLoans", href: "/customer/deposits-loans", icon: "landmark" },
+    { label: "Cards & Services", labelKey: "cardsServices", href: "/customer/cards-services", icon: "creditCard" },
+    { label: "Statements", labelKey: "statements", href: "/customer/statements", icon: "file" },
+    { label: "Profile & Security", labelKey: "profile", href: "/customer/profile", icon: "user" },
   ],
 };

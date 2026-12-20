@@ -34,3 +34,13 @@ All notable documentation/planning changes for BANK APP will be recorded here.
 - Documentation updated to reflect implementation status.
 - CHANGELOG updated to document Phase 1 completion.
 - TASKS.md updated with Phase 1 items marked as completed.
+
+## [0.3.0] - 2026-12-20 (5-Portal Core Banking Sandbox Build)
+- Added 5th portal: **Bank Admin** (`/bank-admin`, `/bank-admin/products`, `/bank-admin/settings`) alongside Platform Admin, Head Office, Branch, and Customer Banking portals.
+- Added server-side modular monolith banking engine (`lib/bank-engine/`) with integer-paise/BigInt arithmetic, double-entry journal posting, compensating reversal entries, idempotency keys, configurable leading-zero account numbering, strict tenant isolation (`SYNTHA`, `SYNTHB`), and maker-checker self-approval blocking.
+- Added 13 departments & Indian banking designations catalog plus 37 configurable product templates (deposit, lending, card, other).
+- Implemented full Head Office modules: overview charts, branches/IFSC, employees/transfers, maker-checker approvals, general ledger, MIS reports with CSV/print export, compliance circulars/fraud alerts, and access control matrix.
+- Implemented full Branch modules: day open/close, vault/till summary, IFSC/account search, customer onboarding via maker-checker, teller cash deposit/withdrawal, denomination reconciliation, account freeze/lien controls, cheque servicing, and disputes resolution.
+- Implemented full Customer Internet Banking modules: overview, card preview, Internal/NEFT/RTGS/IMPS transfers, beneficiaries with cooling-off, UPI QR Sandbox, FASTag Sandbox, standing instructions, FD/RD booking & maturity calculator, loan applications & EMI preview, card controls/Green PIN Sandbox, cheque stop payment, Demand Drafts/Pay Orders, filterable CSV/print statements, corporate payment batches, disputes, and session management.
+- Added light/dark theme switcher, English/Hindi (`en`/`hi`) i18n, mobile bottom navigation, 15-minute employee inactivity warning, toast notifications, OpenAPI 3.1 endpoint (`/api/v1/openapi`) and viewer (`/api-docs`), companion SQL migration (`db/migrations/V002__core_banking.sql`), and unit tests (`tests/bank-engine.test.ts`).
+- Note: External rails (UPI, NEFT, RTGS, IMPS, FASTag, Green PIN, SMS/Email) are **Sandbox Adapters** only. No live NPCI/RBI/bureau connectivity or production banking readiness is claimed.

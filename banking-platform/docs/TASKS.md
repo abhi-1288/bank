@@ -146,3 +146,15 @@
 2. **Resolve** OPEN DECISION items in `DECISIONS.md`.
 3. **Approve** Phase 1 scope.
 4. **Authorize** start of development (Phase 1).
+
+## 16. Sandbox 5-Portal Implementation Status (v0.3.0)
+- [x] 5 portals wired: Platform Admin, Bank Admin, Head Office, Branch, Customer Internet Banking
+- [x] Server-side modular monolith banking engine with double-entry ledger, compensating reversals, idempotency, and tenant isolation
+- [x] Maker-checker workflow queue with server-enforced self-approval blocking
+- [x] 37 banking product templates, 13 departments & Indian designations, configurable account numbering
+- [x] Customer digital banking including FD/RD calculator, loan EMI preview, cards, cheques, DD/Pay Order, statements (CSV/print), corporate batches, disputes, and session security
+- [x] Sandbox Adapters for UPI QR, NEFT, RTGS, IMPS, FASTag, Green PIN, and Email/SMS logging (not connected to live NPCI/RBI)
+- [x] OpenAPI 3.1 spec (`/api/v1/openapi`) & `/api-docs` viewer, dual theme (Light/Dark), EN/HI i18n, mobile bottom nav
+- [x] Companion PostgreSQL migration (`db/migrations/V002__core_banking.sql`) with RLS policies
+- [ ] Production readiness (HSM, live NPCI/RBI rails, licensed KYC/bureau integrations, formal security audit, DR drills) remains out of scope for this sandbox build
+

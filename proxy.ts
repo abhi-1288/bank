@@ -29,9 +29,10 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/platform/:path*",
+    "/bank-admin/:path*",
     "/head-office/:path*",
     "/branch/:path*",
     "/customer/:path*",
-    "/api/v1/((?!auth/login|auth/signup).*)",
+    "/api/v1/((?!auth/login|auth/signup|auth/banks/|openapi).*)",
   ],
 };

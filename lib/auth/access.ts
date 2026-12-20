@@ -6,8 +6,11 @@ import { hasPermission, permissionsForRoles, type Portal } from "@/lib/rbac/perm
 import { withTenant } from "@/lib/db/pool";
 import { forbidden, unauthorized, type Problem } from "@/lib/http/problem";
 
-/** Permissions are read from the database so Head Office can customize roles. */
+/** Permissions are read from the database in Postgres mode, or role templates in Sandbox mode. */
 export async function loadPermissions(session: Session): Promise<string[]> {
+  if (session.mode === "SANDBOX") {
+    return permissionsForRoles(session.roleCodes);
+  }
   if (session.kind === "PLATFORM") {
     if (!session.roleCodes.length) return [];
     return queryPlatformPermissions(session.platformUserId!);

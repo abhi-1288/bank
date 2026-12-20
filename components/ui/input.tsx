@@ -4,15 +4,16 @@ import { cn } from "@/lib/utils";
 const fieldClass =
   "h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15";
 
-export function Field({ label, hint, error, children, htmlFor }: {
+export function Field({ label, hint, error, children, htmlFor, className }: {
   label: string;
   hint?: string;
   error?: string;
   htmlFor?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className={cn("space-y-1.5", className)}>
       <label htmlFor={htmlFor} className="block text-xs font-semibold text-muted">
         {label}
       </label>

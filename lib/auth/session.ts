@@ -1,15 +1,17 @@
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 import { getEnv } from "@/lib/env";
 import { withTenant, query, queryOne } from "@/lib/db/pool";
 import { newToken } from "@/lib/utils";
 import { PORTALS, type Portal } from "@/lib/rbac/permissions";
+import { getStore } from "@/lib/bank-engine/store";
 import {
   decodeSessionToken,
   encodeSessionToken,
   hashSessionToken,
+  safeEqualHex,
   type SessionKind,
 } from "@/lib/auth/session-token";
 
@@ -17,12 +19,16 @@ export type { SessionKind } from "@/lib/auth/session-token";
 
 export interface Session {
   kind: SessionKind;
+  mode?: "POSTGRES" | "SANDBOX";
   sessionId: string;
   tenantId: string | null;
   tenantCode: string | null;
   tenantName: string | null;
   userId: string | null;
   platformUserId: string | null;
+  branchId?: string | null;
+  customerId?: string | null;
+  employeeId?: string | null;
   userType: "EMPLOYEE" | "CUSTOMER" | null;
   displayName: string;
   email: string;
@@ -33,6 +39,81 @@ export interface Session {
 
 function encode(kind: SessionKind, tenantId: string | null, token: string): string {
   return encodeSessionToken(kind, tenantId, token, getEnv().AUTH_SECRET);
+}
+
+function signSandbox(sessionId: string, userId: string, portal: Portal): string {
+  return createHmac("sha256", getEnv().AUTH_SECRET)
+    .update(`sbx|${sessionId}|${userId}|${portal}`)
+    .digest("hex");
+}
+
+export function createSandboxSession(input: {
+  userId: string;
+  portal: Portal;
+  bankId: string | null;
+  deviceLabel?: string;
+}): string {
+  const store = getStore();
+  const sessionId = `sbxsess-${randomUUID().slice(0, 12)}`;
+  const now = new Date().toISOString();
+  store.sessions.unshift({
+    sessionId,
+    userId: input.userId,
+    portal: input.portal,
+    bankId: input.bankId,
+    deviceLabel: input.deviceLabel ?? "Web Browser (Sandbox)",
+    issuedAt: now,
+    lastSeenAt: now,
+    revoked: false,
+  });
+  return `sbx.${sessionId}.${input.userId}.${input.portal}.${signSandbox(sessionId, input.userId, input.portal)}`;
+}
+
+function loadSandboxSession(raw: string): Session | null {
+  const parts = raw.split(".");
+  if (parts.length !== 5 || parts[0] !== "sbx") return null;
+  const [, sessionId, userId, portal, sig] = parts;
+  if (!isValidPortal(portal)) return null;
+  const expected = signSandbox(sessionId, userId, portal);
+  if (!safeEqualHex(sig, expected)) return null;
+
+  const store = getStore();
+  const meta = store.sessions.find((s) => s.sessionId === sessionId && s.userId === userId && !s.revoked);
+  if (!meta) return null;
+  const user = store.users.find((u) => u.id === userId);
+  if (!user) return null;
+
+  // Enforce 15-minute employee inactivity timeout
+  const now = Date.now();
+  const ttlMinutes = user.portal === "CUSTOMER" ? 60 : getEnv().ACCESS_TOKEN_TTL_MINUTES;
+  const lastSeen = new Date(meta.lastSeenAt).getTime();
+  if (now - lastSeen > ttlMinutes * 60_000) {
+    meta.revoked = true;
+    return null;
+  }
+  meta.lastSeenAt = new Date(now).toISOString();
+
+  const bank = user.bankId ? store.banks.find((b) => b.id === user.bankId) : null;
+  const isPlatform = user.portal === "PLATFORM";
+  return {
+    kind: isPlatform ? "PLATFORM" : "BANKING",
+    mode: "SANDBOX",
+    sessionId,
+    tenantId: bank?.id ?? null,
+    tenantCode: bank?.code ?? null,
+    tenantName: bank?.displayName ?? (isPlatform ? "Platform Control Plane" : null),
+    userId: isPlatform ? null : user.id,
+    platformUserId: isPlatform ? user.id : null,
+    branchId: user.branchId,
+    customerId: user.customerId,
+    employeeId: user.employeeId,
+    userType: isPlatform ? null : user.portal === "CUSTOMER" ? "CUSTOMER" : "EMPLOYEE",
+    displayName: user.displayName,
+    email: user.email ?? user.mobile ?? "",
+    portal: user.portal,
+    roleCodes: user.roleCodes,
+    expiresAt: new Date(now + ttlMinutes * 60_000),
+  };
 }
 
 export function tokenHash(token: string): string {
@@ -152,6 +233,7 @@ async function loadBankingSession(tenantId: string, hash: string): Promise<Sessi
 
     return {
       kind: "BANKING" as const,
+      mode: "POSTGRES",
       sessionId: row.session_id,
       tenantId,
       tenantCode: row.tenant_code,
@@ -196,6 +278,7 @@ async function loadPlatformSession(hash: string): Promise<Session | null> {
 
   return {
     kind: "PLATFORM",
+    mode: "POSTGRES",
     sessionId: row.session_id,
     tenantId: null,
     tenantCode: null,
@@ -212,6 +295,8 @@ async function loadPlatformSession(hash: string): Promise<Session | null> {
 }
 
 export async function loadSession(raw: string | undefined): Promise<Session | null> {
+  if (!raw) return null;
+  if (raw.startsWith("sbx.")) return loadSandboxSession(raw);
   const parsed = decodeSessionToken(raw, getEnv().AUTH_SECRET);
   if (!parsed) return null;
   const hash = tokenHash(parsed.token);
@@ -230,6 +315,19 @@ export async function getRequestSession(request: NextRequest): Promise<Session |
 }
 
 export async function listSessions(session: Session) {
+  if (session.mode === "SANDBOX") {
+    const uid = session.userId ?? session.platformUserId;
+    return getStore()
+      .sessions.filter((s) => s.userId === uid)
+      .map((s) => ({
+        session_id: s.sessionId,
+        portal: s.portal,
+        device_label: s.deviceLabel,
+        issued_at: s.issuedAt,
+        last_seen_at: s.lastSeenAt,
+        revoked_at: s.revoked ? s.lastSeenAt : null,
+      }));
+  }
   if (session.kind === "PLATFORM") {
     const result = await query(
       `SELECT session_id, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at
@@ -239,15 +337,24 @@ export async function listSessions(session: Session) {
     return result.rows;
   }
   return withTenant(session.tenantId!, (client) =>
-    client.query(
-      `SELECT session_id, portal, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at
-         FROM banking.sessions WHERE tenant_id = $1 AND user_id = $2 ORDER BY issued_at DESC LIMIT 25`,
-      [session.tenantId, session.userId],
-    ).then((r) => r.rows),
+    client
+      .query(
+        `SELECT session_id, portal, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at
+           FROM banking.sessions WHERE tenant_id = $1 AND user_id = $2 ORDER BY issued_at DESC LIMIT 25`,
+        [session.tenantId, session.userId],
+      )
+      .then((r) => r.rows),
   );
 }
 
 export async function revokeSession(session: Session, sessionId: string): Promise<boolean> {
+  if (session.mode === "SANDBOX") {
+    const uid = session.userId ?? session.platformUserId;
+    const target = getStore().sessions.find((s) => s.sessionId === sessionId && s.userId === uid && !s.revoked);
+    if (!target) return false;
+    target.revoked = true;
+    return true;
+  }
   if (session.kind === "PLATFORM") {
     const result = await query(
       `UPDATE platform.platform_sessions SET revoked_at = now()

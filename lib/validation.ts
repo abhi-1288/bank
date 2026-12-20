@@ -1,13 +1,43 @@
 import { z } from "zod";
+import { IFSC_REGEX } from "@/lib/bank-engine/math";
 
-export const portalSchema = z.enum(["HEAD_OFFICE", "BRANCH", "CUSTOMER", "PLATFORM"]);
+export const portalSchema = z.enum(["PLATFORM", "BANK_ADMIN", "HEAD_OFFICE", "BRANCH", "CUSTOMER"]);
 
-export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
-  password: z.string().min(8).max(200),
-  portal: portalSchema,
-  tenantCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/).optional(),
-});
+const emailOrMobileSchema = z
+  .string()
+  .trim()
+  .min(5, "Enter a valid email address or mobile number")
+  .max(254)
+  .refine((val) => {
+    if (val.includes("@")) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+    const digits = val.replace(/\D/g, "");
+    return digits.length >= 10 && digits.length <= 15;
+  }, "Enter a valid email address or 10–15 digit mobile number");
+
+export const loginSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    identifier: emailOrMobileSchema.optional(),
+    accountNumber: z.string().trim().min(4).max(40).optional(),
+    password: z.string().min(8).max(200),
+    portal: portalSchema,
+    tenantCode: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/).optional(),
+    ),
+    branchId: z.string().trim().max(120).optional(),
+    bankSecretCode: z.string().trim().max(100).optional(),
+  })
+  .refine(
+    (data) =>
+      data.portal === "CUSTOMER"
+        ? Boolean(data.accountNumber || data.email || data.identifier)
+        : Boolean(data.email || data.identifier),
+    {
+      message: "Account number (or email/mobile) is required.",
+      path: ["accountNumber"],
+    },
+  );
 
 export const tenantCreateSchema = z.object({
   tenantCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/),
@@ -17,10 +47,64 @@ export const tenantCreateSchema = z.object({
   timezone: z.string().trim().min(3).max(64).default("Asia/Kolkata"),
 });
 
-export const signupSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
-  password: z.string().min(8).max(200),
-  displayName: z.string().trim().min(2).max(120),
+export const signupSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(120),
+    identifier: emailOrMobileSchema.optional(),
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    password: z.string().min(8).max(200),
+  })
+  .refine((data) => Boolean(data.identifier || data.email), {
+    message: "Please provide a valid email address or mobile number.",
+    path: ["identifier"],
+  });
+
+export const bankSetupSchema = z.object({
+  bankName: z.string().trim().min(2).max(140),
+  legalName: z.string().trim().max(200).optional(),
+  bankCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,12}$/, "Bank code must be 3–12 letters or digits"),
+  bankSecretCode: z.string().trim().min(4, "Bank secret code must be at least 4 characters").max(100),
+  contactPhone: z.string().trim().min(7).max(24),
+  contactEmail: z.string().trim().email().max(254).optional().or(z.literal("")),
+  address: z.string().trim().min(4).max(300),
+  city: z.string().trim().min(2).max(80),
+  state: z.string().trim().min(2).max(80),
+  pinCode: z.string().trim().min(4).max(12),
+  brandColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  logoText: z.string().trim().max(4).optional(),
+  firstBranch: z.object({
+    name: z.string().trim().min(2).max(140),
+    branchCode: z.string().trim().min(2).max(12),
+    ifsc: z.string().trim().toUpperCase().regex(IFSC_REGEX, "IFSC must be 11 characters: 4 letters, '0', then 6 letters/digits"),
+    micr: z.string().trim().max(12).optional(),
+    address: z.string().trim().min(4).max(300),
+    city: z.string().trim().min(2).max(80),
+    district: z.string().trim().max(80).optional(),
+    state: z.string().trim().min(2).max(80),
+    pinCode: z.string().trim().min(4).max(12),
+    contactPhone: z.string().trim().max(24).optional(),
+    managerName: z.string().trim().max(120).optional(),
+  }),
+  accountTypes: z
+    .array(
+      z.object({
+        code: z.string().trim().min(2).max(16),
+        productTypeCode: z.string().trim().min(1).max(4),
+        name: z.string().trim().min(2).max(100),
+        category: z.enum(["DEPOSIT", "LENDING", "CARD", "OTHER"]),
+        interestRatePercent: z.coerce.number().min(0).max(50),
+        minBalanceRupees: z.coerce.number().min(0).max(100000000),
+      }),
+    )
+    .min(1, "Add at least one account type"),
+  numberingFormat: z
+    .object({
+      branchPrefixDigits: z.coerce.number().int().min(2).max(5),
+      productCodeDigits: z.coerce.number().int().min(2).max(4),
+      internalPrefix: z.string().trim().max(4),
+      sequenceDigits: z.coerce.number().int().min(4).max(10),
+    })
+    .optional(),
 });
 
 export const tenantStatusSchema = z.enum(["PROVISIONING", "ACTIVE", "SUSPENDED", "OFFBOARDING", "ARCHIVED"]);

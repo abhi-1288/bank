@@ -1,0 +1,2387 @@
+# BANK APP — MASTER PROJECT PROMPT
+
+## 1. Project overview
+
+Build a modern, production-oriented, multi-bank digital banking platform called **BANK APP**.
+
+The platform is intended for Indian banking institutions and must support multiple independent banks, branches, employees, customers, banking products and financial operations.
+
+It must include:
+
+- Platform Administration Portal
+- Bank Administration Portal
+- Head Office Portal
+- Branch Employee Portal
+- Customer Internet Banking Portal
+- Mobile-friendly banking application
+- Banking approval workflow system
+- Core banking and financial transaction engine
+- Banking product management
+- Regulatory and audit management
+
+The application must have a premium, modern, professional and responsive user interface.
+
+Do not build a simple banking dashboard with static dummy buttons. Develop actual functional modules with backend APIs, database persistence, validation, permissions and approval workflows.
+
+However, implement the system incrementally. Do not claim that a prototype is ready for real banking operations without independent security, financial and regulatory validation.
+
+---
+
+# 2. Finalized technology stack
+
+## Frontend
+
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- shadcn/ui or a comparable accessible component library
+- Lucide icons
+- Recharts or an equivalent charting library
+- React Hook Form
+- Zod validation
+- Responsive layouts
+- Light and dark mode
+- English and Hindi language support
+
+## Backend
+
+- Node.js
+- TypeScript
+- NestJS or a well-structured Express/Fastify architecture
+- REST APIs
+- OpenAPI/Swagger documentation
+- Modular architecture
+- Background job processing
+- Centralized error handling
+- Request validation
+- Authentication and authorization middleware
+
+Use TypeScript across both frontend and backend.
+
+DO NOT use Java, Spring Boot, PHP or Python as the primary backend.
+
+## Database
+
+- PostgreSQL
+- Local PostgreSQL on Windows for development
+- Provider-independent PostgreSQL for production
+- Version-controlled database migrations
+- PostgreSQL transactions and constraints
+- Prisma or Drizzle ORM, with reviewed SQL for advanced financial operations
+
+## Infrastructure
+
+- Redis for caching, rate limiting and background jobs where appropriate
+- BullMQ or an equivalent job queue
+- Private S3-compatible object storage
+- Docker
+- Environment-based configuration
+- CI/CD pipelines
+- Centralized logging and monitoring
+
+## Architecture
+
+Use a modular monolith initially.
+
+Keep module boundaries clean so that selected modules can be separated into services in the future.
+
+Do not introduce unnecessary microservices at the beginning.
+
+---
+
+# 3. Existing project
+
+I already have a Next.js project named `bank`.
+
+The existing project contains:
+
+```text
+bank/
+├── app/
+├── banking-platform/
+│   ├── docs/
+│   └── README.md
+├── public/
+├── AGENTS.md
+├── README.md
+├── package.json
+├── package-lock.json
+├── next.config.ts
+├── tsconfig.json
+└── ...
+```
+
+Before implementation:
+
+1. Inspect the existing repository.
+2. Read all files in `banking-platform/docs/`.
+3. Read the root `AGENTS.md`.
+4. Read the existing package configuration.
+5. Identify existing implementation and dependencies.
+6. Preserve existing working functionality.
+7. Do not create a duplicate project.
+8. Update the documentation to use Node.js and TypeScript instead of Java/Spring Boot.
+9. Follow the requirements in this prompt where previous documentation conflicts.
+
+Create a separate backend folder if required by the chosen architecture.
+
+---
+
+# 4. Multi-bank platform
+
+The application must support multiple independent banks.
+
+Each bank must have its own:
+
+- Bank ID
+- Bank name
+- Bank code
+- Logo
+- Branding
+- Head office
+- Branches
+- IFSC codes
+- Employees
+- Customers
+- Accounts
+- Cards
+- Loans
+- Banking products
+- Roles
+- Permissions
+- Approval workflows
+- Financial ledger
+- Reports
+- Configuration
+- Audit records
+
+Use strict tenant isolation.
+
+A bank must never be able to access another bank's private customer or financial information.
+
+Every relevant database record must be associated with the correct bank tenant.
+
+Support both:
+
+1. Shared infrastructure with strong tenant isolation.
+2. Dedicated infrastructure for individual banks.
+
+Use PostgreSQL row-level security as defense in depth where appropriate.
+
+Platform administrators must not automatically have access to customer balances or private financial information.
+
+---
+
+# 5. Account creation and registration
+
+There must NOT be unrestricted public registration for bank administrators, employees or bank accounts.
+
+Implement controlled onboarding.
+
+## 5.1 Platform administrator
+
+The platform owner provisions authorized bank tenants.
+
+The platform administrator can:
+
+- Register a new bank tenant.
+- Configure bank branding.
+- Configure infrastructure.
+- Provision the initial bank administrator.
+- Activate or suspend a bank tenant.
+- Monitor platform health.
+- Manage platform configuration.
+
+Initial administrator creation must use a secure, controlled bootstrap process.
+
+Do not provide a public endpoint that allows anyone to become an administrator.
+
+## 5.2 Bank administrator account creation
+
+Bank administrators are created through an authorized administrative process.
+
+Required information:
+
+- Full name
+- Username
+- Official email
+- Mobile number
+- Bank ID
+- Designation
+- Assigned administrative role
+- Account status
+
+Use secure invitation and credential activation.
+
+Require MFA for privileged accounts.
+
+Bank administrators can manage their own bank only.
+
+## 5.3 Employee account creation
+
+Bank administrators or authorized head-office employees can create employee accounts.
+
+Employee registration fields:
+
+- Employee ID
+- Full name
+- Username
+- Official email
+- Mobile number
+- Department
+- Designation
+- Role
+- Branch ID
+- Employee photograph
+- Signature serial number
+- Joining date
+- Employment status
+- Permissions
+- Created by
+- Approved by
+
+Employee ID must be unique within the bank.
+
+Employees must receive a secure invitation to activate their account and set their password.
+
+Do not store plaintext passwords.
+
+Employees cannot register themselves as bank employees.
+
+## 5.4 Customer registration and bank account opening
+
+Customers cannot directly create an active bank account through public signup.
+
+The account must be opened by an authorized bank employee.
+
+A customer may submit an account-opening enquiry or application, but an employee must verify and approve it through the required workflow.
+
+Customer onboarding process:
+
+1. Customer visits a branch or submits an application.
+2. Employee searches for an existing customer.
+3. Employee creates a new customer profile if necessary.
+4. Customer identity and documents are collected.
+5. KYC verification is performed.
+6. Customer photograph is uploaded.
+7. Customer signature is uploaded.
+8. A unique Customer ID is generated.
+9. Employee selects the requested banking product.
+10. Employee submits the account-opening request.
+11. Authorized checker reviews the application.
+12. Account is approved or rejected.
+13. System generates the account number.
+14. Account is activated according to product rules.
+15. Customer receives an account-opening notification.
+16. Customer digital banking access is activated through a secure verification process.
+
+The customer profile and banking account must be separate entities.
+
+One customer can own multiple accounts and banking products.
+
+Customers may activate digital banking access after their identity and bank relationship have been verified.
+
+---
+
+# 6. Banking account types
+
+Support the following banking products.
+
+## Deposit accounts
+
+- Savings account
+- Current account
+- Salary account
+- Basic savings account
+- Joint account
+- Minor account
+- Senior citizen account
+- NRI account
+- Fixed Deposit (FD)
+- Recurring Deposit (RD)
+- Tax-saving deposit
+- Sweep-in deposit
+- Business deposit
+
+## Credit and lending products
+
+- Personal loan
+- Home loan
+- Car loan
+- Education loan
+- Gold loan
+- Loan against FD
+- Loan against property
+- Business loan
+- Agricultural loan
+- MSME loan
+- Overdraft
+- Cash credit
+- Other configurable loan products
+
+## Cards
+
+- ATM card
+- Debit card
+- Credit card
+- Virtual card
+- Prepaid card, where supported
+
+## Other products
+
+- Bank locker
+- Demat services, through authorized integration
+- Insurance services
+- Mutual fund distribution
+- Pension services
+- Forex services
+- Trade finance products
+
+Bank administrators must be able to configure banking products without changing application source code.
+
+Product configuration should include:
+
+- Product name
+- Product code
+- Product category
+- Eligibility
+- Minimum balance
+- Maximum balance
+- Interest rate
+- Interest calculation method
+- Interest frequency
+- Fees
+- Charges
+- Tenure
+- Transaction limits
+- Required documents
+- Approval requirements
+- Product status
+
+All product changes must be versioned and audited.
+
+---
+
+# 7. Customer identity and customer management
+
+Every customer must have a unique Customer ID within the bank.
+
+Customer profile:
+
+- Customer ID
+- Full name
+- Date of birth
+- Gender, where required
+- Mobile number
+- Registered email
+- Residential address
+- Permanent address
+- Occupation
+- Income information, where required
+- PAN details
+- KYC status
+- Customer photograph
+- Signature serial number
+- Identity document references
+- Nominee information
+- Customer category
+- Risk classification
+- Customer status
+- Home branch
+- Registration date
+- Created by employee
+- Approved by employee
+
+Support:
+
+- Individual customers
+- Joint customers
+- Business customers
+- Corporate customers
+- Partnership firms
+- Trusts
+- Minor customers
+- NRI customers
+- Authorized representatives
+
+A customer may have multiple accounts, cards, deposits and loans.
+
+Support customer profile updates with approval and verification for sensitive changes.
+
+Avoid duplicate customer profiles using authorized identity matching and manual review.
+
+Do not expose sensitive identity information unnecessarily.
+
+---
+
+# 8. IFSC and account-number system
+
+The system must support Indian IFSC codes.
+
+An IFSC consists of 11 characters:
+
+- First four characters: bank identifier.
+- Fifth character: zero.
+- Remaining six characters: branch identifier.
+
+Example:
+
+```text
+ABCD0XYZ056
+```
+
+This is an illustrative code only.
+
+Each branch must have:
+
+- Branch ID
+- Branch name
+- Branch code
+- IFSC code
+- MICR code, where applicable
+- Bank ID
+- Address
+- City
+- District
+- State
+- PIN code
+- Branch manager
+- Contact details
+- Branch status
+
+## Account-number generation
+
+Implement a configurable account-number generation engine.
+
+The proposed account-number structure is:
+
+```text
+Branch prefix
++ Product type code
++ Configurable internal digits
++ Unique account sequence
+```
+
+For example:
+
+```text
+056 + 01 + 000564
+```
+
+This is a proposed format, not a verified format used by any particular bank.
+
+Different account categories may use different product codes.
+
+Illustrative codes:
+
+| Product | Code |
+|---|---|
+| Savings | 01 |
+| Current | 02 |
+| FD | 03 |
+| RD | 04 |
+| Loan | 05 |
+| Overdraft | 06 |
+| Cash Credit | 07 |
+
+The actual format must be configurable per bank.
+
+Requirements:
+
+- Preserve leading zeros.
+- Store account numbers as strings.
+- Support configurable lengths.
+- Support bank-specific numbering.
+- Support branch-specific prefixes.
+- Support product-specific codes.
+- Prevent duplicate account numbers.
+- Handle concurrent account creation safely.
+- Maintain numbering format versions.
+- Never reuse closed account numbers unless explicitly permitted by approved policy.
+
+The database product type must remain authoritative.
+
+Do not determine the account type solely by parsing its number.
+
+## Customer search
+
+Employees should be able to search using:
+
+1. IFSC + account number.
+2. Customer ID.
+3. Authorized customer identification fields.
+
+When searching using IFSC and account number:
+
+- Resolve the bank and branch.
+- Locate the account.
+- Identify the linked customer.
+- Retrieve the customer's authorized accounts.
+- Retrieve authorized cards, deposits and loans.
+
+Access must depend on employee permissions and branch scope.
+
+---
+
+# 9. Branch-based banking operations
+
+Every account must have an originating or home branch.
+
+The home branch is responsible for account servicing and relevant operational approvals.
+
+Maintain:
+
+- Home branch ID
+- Account-opening branch ID
+- Servicing branch
+- Transaction origin channel
+- Transaction processing branch
+- Authorized employee
+- Approval history
+
+By default, branch-controlled operations must be routed to the account's home branch.
+
+Digital transactions and inter-branch services may operate through authorized banking rules.
+
+Do not assume that every digital payment must physically be processed by the home branch.
+
+Support configurable inter-branch permissions.
+
+---
+
+# 10. Employee and department management
+
+Create a complete employee management module.
+
+Employee information:
+
+- Employee ID
+- Bank ID
+- Branch ID
+- Department
+- Designation
+- Role
+- Permissions
+- Username
+- Email
+- Mobile
+- Photograph
+- Signature serial number
+- Employment status
+- Joining date
+- Transfer history
+- Promotion history
+- Login history
+- Approval limits
+
+Head Office controls:
+
+- Employee creation
+- Employee activation
+- Employee suspension
+- Employee termination
+- Role assignment
+- Role promotion
+- Branch assignment
+- Transfer approval
+- Department management
+- Permission configuration
+
+Branch managers can:
+
+- View branch employees.
+- Request employee promotion.
+- Request employee transfer.
+- Accept incoming employee transfers.
+- Reject transfers with a reason.
+- Assign branch-level tasks.
+- Manage permitted employee activities.
+
+Transfers must maintain a complete history.
+
+Employees must not retain unauthorized access to their previous branch after a transfer becomes effective.
+
+Role and designation must be separate.
+
+A designation does not automatically grant permissions.
+
+---
+
+# 11. Departments and designations
+
+Support configurable departments and all the following designations.
+
+## Top Management and Leadership
+
+- Chairman
+- Managing Director
+- Chief Executive Officer
+- Executive Director
+- Chief Operating Officer
+- Chief Financial Officer
+- Chief Risk Officer
+- Chief Technology Officer
+- Chief Information Security Officer
+- Chief Compliance Officer
+
+## Branch Management
+
+- Branch Manager
+- Deputy Branch Manager
+- Assistant Branch Manager
+- Operations Manager
+- Service Manager
+- Relationship Manager
+
+## Customer Service and Front Office
+
+- Customer Service Executive
+- Customer Relationship Officer
+- Bank Teller
+- Cashier
+- Receptionist
+- Account Opening Officer
+- KYC Officer
+- Customer Support Executive
+- Complaint Resolution Officer
+
+## Cash and Transaction Operations
+
+- Cash Officer
+- Vault Custodian
+- Clearing Officer
+- Remittance Officer
+- Payment Processing Officer
+- Reconciliation Officer
+- ATM Operations Officer
+
+## Loans and Credit
+
+- Loan Officer
+- Credit Officer
+- Credit Analyst
+- Loan Processing Executive
+- Loan Verification Officer
+- Mortgage Officer
+- Personal Loan Officer
+- Business Loan Officer
+- Loan Recovery Officer
+- Collections Officer
+- Credit Manager
+
+## Accounts, Finance and Audit
+
+- Accountant
+- Finance Officer
+- Internal Auditor
+- External Audit Coordinator
+- Taxation Officer
+- Financial Controller
+- Treasury Officer
+
+## Compliance, Risk and Legal
+
+- Compliance Officer
+- AML Officer
+- Fraud Detection Officer
+- Risk Analyst
+- Risk Manager
+- Legal Officer
+- Vigilance Officer
+- Regulatory Reporting Officer
+
+## IT and Technology
+
+- IT Manager
+- Software Developer
+- Backend Developer
+- Frontend Developer
+- Mobile App Developer
+- Database Administrator
+- System Administrator
+- Network Engineer
+- Cybersecurity Analyst
+- IT Support Executive
+- DevOps Engineer
+- QA Engineer
+- Data Analyst
+- Data Scientist
+
+## Sales and Marketing
+
+- Sales Manager
+- Sales Executive
+- Marketing Manager
+- Digital Marketing Executive
+- Product Manager
+- Wealth Manager
+- Insurance Sales Officer
+- Investment Advisor
+
+## Trade Finance and International Banking
+
+- Trade Finance Officer
+- Foreign Exchange Officer
+- International Banking Officer
+- Letter of Credit Officer
+- Bank Guarantee Officer
+- SWIFT Operations Officer
+
+## HR and Administration
+
+- HR Manager
+- Recruitment Officer
+- Training Officer
+- Payroll Officer
+- Admin Officer
+- Procurement Officer
+- Facilities Manager
+
+## Security and Physical Operations
+
+- Security Manager
+- Security Guard
+- CCTV Monitoring Officer
+- ATM Security Officer
+- Fire and Safety Officer
+
+## Specialized Banking
+
+- Agricultural Banking Officer
+- Priority Banking Officer
+- NRI Banking Officer
+- Pension Officer
+- Government Banking Officer
+- Corporate Banking Manager
+- SME Banking Officer
+- Financial Inclusion Officer
+
+All designations must be configurable.
+
+---
+
+# 12. Role-based access control
+
+Implement granular RBAC.
+
+Permission examples:
+
+```text
+customers.create
+customers.read
+customers.update
+customers.verify
+
+accounts.create
+accounts.approve
+accounts.freeze
+accounts.close
+
+transactions.create
+transactions.approve
+transactions.reverse
+
+employees.create
+employees.transfer
+employees.promote
+
+loans.create
+loans.verify
+loans.approve
+loans.disburse
+
+cards.issue
+cards.block
+cards.replace
+
+reports.view
+reports.export
+
+audit.read
+```
+
+Support permission scopes:
+
+- Own record
+- Own branch
+- Assigned branches
+- Department
+- Entire bank
+- Platform administration
+
+Use least privilege.
+
+No employee may approve their own restricted request.
+
+Sensitive permissions must require explicit authorization.
+
+---
+
+# 13. Maker-checker approval engine
+
+Build a reusable approval workflow engine.
+
+Support:
+
+- Maker-checker
+- Single-level approval
+- Multi-level approval
+- Amount-based approval
+- Branch-level approval
+- Department-level approval
+- Head-office approval
+- Escalation
+- Delegation
+- Rejection
+- Resubmission
+- Approval comments
+- Approval history
+- SLA tracking
+- Notifications
+
+Example workflow:
+
+```text
+Employee creates request
+          |
+          v
+Pending verification
+          |
+          v
+Checker reviews request
+          |
+    +-----+-----+
+    |           |
+ Approved    Rejected
+    |           |
+    v           v
+Execution    Reason recorded
+```
+
+Apply workflows to:
+
+- Customer registration
+- KYC verification
+- Account opening
+- Account closure
+- Account freezing
+- Account unfreezing
+- Loan approval
+- Loan disbursement
+- FD and RD creation
+- Card issuance
+- Cheque book issuance
+- Demand draft issuance
+- Employee promotion
+- Employee transfer
+- Sensitive profile changes
+- High-value transactions
+- Financial reversals
+- Product configuration changes
+
+Approval rules must be configurable per bank.
+
+Maintain immutable approval history.
+
+---
+
+# 14. Financial transaction engine
+
+Implement a proper double-entry accounting engine.
+
+This is the most critical part of the platform.
+
+Modules:
+
+- General ledger
+- Customer sub-ledger
+- Journal entries
+- Journal lines
+- Transaction processing
+- Balance management
+- Available balance
+- Ledger balance
+- Holds
+- Liens
+- Fees
+- Charges
+- Interest
+- Taxes
+- Reversals
+- Refunds
+- Reconciliation
+- Settlement
+- Suspense accounts
+
+Mandatory rules:
+
+- Every posted financial transaction must balance.
+- Total debits must equal total credits.
+- Use database transactions.
+- Use idempotency keys.
+- Prevent duplicate transactions.
+- Prevent race conditions.
+- Use PostgreSQL NUMERIC for monetary values.
+- Never use floating-point arithmetic for money.
+- Never directly edit posted journal entries.
+- Never delete posted financial records.
+- Use compensating reversal entries.
+- Maintain transaction references.
+- Maintain complete audit trails.
+- Support transaction failure and rollback.
+- Support reconciliation with external payment networks.
+
+Do not treat a displayed balance as the financial source of truth.
+
+---
+
+# 15. Banking transactions
+
+Support:
+
+- Cash deposits
+- Cash withdrawals
+- Account-to-account transfers
+- Internal bank transfers
+- Inter-branch transfers
+- NEFT
+- RTGS
+- IMPS
+- UPI
+- Cheque deposits
+- Cheque withdrawals
+- Demand drafts
+- Loan repayments
+- Credit card payments
+- Bill payments
+- FASTag recharge
+- Scheduled payments
+- Standing instructions
+- Automatic debits
+
+External payment networks must use authorized integrations.
+
+Until approved integrations are available, use clearly labeled sandbox adapters.
+
+Never present simulated external payments as real payments.
+
+---
+
+# 16. UPI module
+
+Provide:
+
+- UPI registration
+- UPI ID management
+- Linked bank accounts
+- Send money
+- Receive money
+- QR code payments
+- Payment requests
+- Transaction history
+- Payment status
+- Refund tracking
+- Disputes
+- UPI transaction limits
+- UPI enable/disable controls
+
+UPI PIN creation and authentication must be handled through authorized payment-network infrastructure.
+
+Do not store UPI PINs.
+
+Do not claim direct NPCI connectivity without the required approvals and integrations.
+
+---
+
+# 17. FASTag module
+
+Provide:
+
+- FASTag application
+- FASTag registration
+- Vehicle details
+- Linked account
+- Recharge
+- Balance information where available
+- Transaction history
+- Tag status
+- Tag blocking
+- Replacement requests
+- Complaint management
+- Auto-recharge mandates
+
+Use authorized FASTag service integrations.
+
+---
+
+# 18. Debit and credit card management
+
+Customers can request:
+
+- ATM card
+- Debit card
+- Credit card
+- Virtual card
+- Replacement card
+- Renewal card
+
+Employee workflow:
+
+1. Receive request.
+2. Verify customer.
+3. Check eligibility.
+4. Approve request.
+5. Submit to card issuing system.
+6. Track issuance.
+7. Notify customer.
+
+Customer card controls:
+
+- Activate card
+- Temporarily lock card
+- Permanently block card
+- Request replacement
+- Enable or disable online transactions
+- Enable or disable international transactions
+- Configure transaction limits
+- View card status
+- Request Green PIN generation
+
+PIN generation and reset must use an authorized secure card-management system.
+
+Never store plaintext card PINs, CVV or prohibited card authentication data.
+
+Do not display full sensitive card information unnecessarily.
+
+---
+
+# 19. Cheque book management
+
+Support:
+
+- Cheque book requests
+- Employee approval
+- Cheque book issuance
+- Cheque serial number allocation
+- Cheque book dispatch tracking
+- Cheque status
+- Stop payment
+- Lost cheque reporting
+- Cheque clearing
+- Cheque return
+- Return reasons
+- Cheque transaction history
+
+Cheque statuses:
+
+- Requested
+- Pending approval
+- Approved
+- Issued
+- Dispatched
+- Delivered
+- Presented
+- Cleared
+- Returned
+- Stopped
+- Cancelled
+
+Store cheque numbers and cheque-book ranges.
+
+Prevent duplicate cheque-number allocation.
+
+---
+
+# 20. Demand draft and purchase order
+
+Provide Demand Draft (DD) and banking Pay Order issuance.
+
+Support:
+
+- Customer request
+- Beneficiary name
+- Amount
+- Debit account
+- Issuing branch
+- Payable branch or location
+- Charges
+- Applicable taxes
+- Draft number
+- Issue date
+- Approval
+- Printing
+- Cancellation
+- Duplicate issuance
+- Status tracking
+- Audit history
+
+Distinguish banking pay orders from commercial purchase orders.
+
+Commercial purchase-order management can be a separate module.
+
+---
+
+# 21. Fixed Deposit and Recurring Deposit
+
+Customers can request their own FD and RD through digital banking.
+
+Subject to product rules and applicable approval requirements, support automated creation.
+
+## FD features
+
+- Principal amount
+- Tenure
+- Interest rate
+- Interest payout frequency
+- Cumulative deposit
+- Non-cumulative deposit
+- Maturity date
+- Maturity amount
+- Auto-renewal
+- Premature withdrawal
+- Loan against FD
+- Nominee
+- Deposit certificate
+
+## RD features
+
+- Monthly installment
+- Tenure
+- Interest rate
+- Due date
+- Auto-debit
+- Missed installment tracking
+- Penalties
+- Maturity calculation
+- Premature closure
+- Deposit certificate
+
+Interest calculations must be accurate, configurable and tested.
+
+---
+
+# 22. Loan management
+
+Support:
+
+- Personal loans
+- Home loans
+- Car loans
+- Education loans
+- Gold loans
+- FD-backed loans
+- Property-backed loans
+- Business loans
+- Agricultural loans
+- Other configurable loans
+
+Loan application workflow:
+
+1. Customer applies.
+2. Employee reviews.
+3. Documents are verified.
+4. Eligibility is assessed.
+5. Credit officer evaluates.
+6. Risk checks are performed.
+7. Authorized officer approves or rejects.
+8. Loan agreement is completed.
+9. Loan is disbursed.
+10. Repayment schedule is generated.
+
+Loan features:
+
+- Loan application
+- Document upload
+- Eligibility calculation
+- Interest rate
+- EMI calculation
+- Repayment schedule
+- Processing fees
+- Collateral
+- Guarantors
+- Loan against FD lien
+- Partial repayment
+- Foreclosure
+- Overdue tracking
+- Collection management
+- NPA classification
+- Loan statement
+- Closure certificate
+
+Do not allow AI to independently approve or reject loans.
+
+---
+
+# 23. Customer banking portal
+
+Create a modern mobile-first customer banking experience.
+
+## Dashboard
+
+Display:
+
+- Customer greeting
+- Total available balance
+- All accounts
+- Savings accounts
+- Current accounts
+- FD and RD deposits
+- Active loans
+- Credit cards
+- Recent transactions
+- Upcoming payments
+- EMI due dates
+- Deposit maturity dates
+- Notifications
+- Quick actions
+
+Quick actions:
+
+- Send money
+- UPI payment
+- Add beneficiary
+- Create FD
+- Create RD
+- Apply for loan
+- Request debit card
+- Request credit card
+- Request cheque book
+- Request demand draft
+- Download statement
+- FASTag recharge
+
+## Customer profile
+
+- Personal details
+- Customer ID
+- Registered mobile
+- Registered email
+- Address
+- KYC status
+- Nominee details
+- Account relationships
+- Document status
+- Profile update requests
+
+## Transaction statements
+
+Allow customers to:
+
+- Select an account.
+- Select from date.
+- Select to date.
+- Filter transactions.
+- Search transactions.
+- Download PDF statements.
+- Download CSV statements.
+- Send statements to the registered email address.
+
+Statement delivery must use secure, verified channels.
+
+Record statement-generation and delivery history.
+
+---
+
+# 24. Beneficiary management
+
+Support:
+
+- Add beneficiary
+- Edit beneficiary
+- Remove beneficiary
+- Verify beneficiary
+- Beneficiary activation
+- Cooling-off periods
+- Transaction limits
+- Beneficiary categories
+- Internal bank beneficiaries
+- External bank beneficiaries
+- Beneficiary transaction history
+
+Require appropriate authentication for sensitive changes.
+
+---
+
+# 25. Corporate banking
+
+Support business and corporate customers.
+
+Features:
+
+- Corporate account registration
+- Company profile
+- Authorized signatories
+- Corporate users
+- Corporate permissions
+- Maker-checker workflow
+- Multiple approval levels
+- Bulk salary payments
+- Vendor payments
+- Payment batches
+- Transaction limits
+- Corporate statements
+- Corporate audit history
+
+Corporate customers must be able to configure authorized users within bank-approved rules.
+
+---
+
+# 26. Head Office Portal
+
+Create a dedicated Head Office dashboard.
+
+Features:
+
+- Bank-wide overview
+- Total branches
+- Total customers
+- Total employees
+- Total deposits
+- Total loans
+- Total transactions
+- Branch performance
+- Financial reports
+- Liquidity monitoring
+- Risk monitoring
+- Compliance monitoring
+- Fraud monitoring
+- Audit monitoring
+- Product configuration
+- Interest rate configuration
+- Fee configuration
+- Approval workflow configuration
+- Employee management
+- Branch management
+- Role management
+- Promotion requests
+- Transfer requests
+- Internal circulars
+- Regulatory reporting
+
+Provide charts, filters, export options and drill-down views.
+
+---
+
+# 27. Branch Employee Portal
+
+Create a dedicated employee workspace.
+
+Features:
+
+- Branch dashboard
+- Customer search
+- Customer registration
+- KYC verification
+- Account opening
+- Account servicing
+- Cash deposits
+- Cash withdrawals
+- Fund transfers
+- Cheque processing
+- Demand draft processing
+- Loan processing
+- Card requests
+- FD and RD creation
+- Approval queue
+- Customer service requests
+- Complaint management
+- Teller operations
+- Cash vault
+- Branch reports
+- Employee tasks
+- Branch day opening
+- Branch day closing
+
+Display only features permitted for the logged-in employee.
+
+---
+
+# 28. Branch cash management
+
+Support:
+
+- Teller cash allocation
+- Teller cash receipts
+- Teller cash payments
+- Vault cash
+- Cash denomination counting
+- Cash transfers
+- Cash holding limits
+- Cash reconciliation
+- Cash shortage and excess reporting
+- Dual control
+- Cash movement approval
+- Day-end closing
+
+Branch day opening and closing must be controlled.
+
+Unresolved reconciliation differences must be recorded and escalated according to policy.
+
+---
+
+# 29. Customer service and disputes
+
+Support:
+
+- Customer complaints
+- Service requests
+- Unauthorized transaction reports
+- Failed payment complaints
+- ATM cash-not-dispensed complaints
+- Card disputes
+- UPI disputes
+- Refund requests
+- Escalation
+- Resolution tracking
+- SLA monitoring
+- Customer notifications
+
+Every complaint must have a unique reference number.
+
+Maintain complete case history.
+
+---
+
+# 30. Account controls
+
+Support:
+
+- Account activation
+- Account suspension
+- Account closure
+- Debit freeze
+- Credit freeze
+- Full freeze
+- Unfreeze
+- Lien marking
+- Lien removal
+- Dormant account management
+- Inoperative account management
+- Unclaimed deposits
+- Deceased customer management
+- Nominee claims
+- Legal and regulatory holds
+
+All sensitive actions must require appropriate authorization and audit records.
+
+---
+
+# 31. Authentication and session management
+
+Implement secure authentication for:
+
+- Platform administrators
+- Bank administrators
+- Head-office employees
+- Branch employees
+- Customers
+
+Requirements:
+
+- Secure password hashing
+- Argon2id or approved equivalent
+- MFA
+- Secure cookies
+- CSRF protection
+- Rate limiting
+- Account lockout policies
+- Password reset
+- Login history
+- Session revocation
+- Device management
+- Suspicious login detection
+- Privileged action re-authentication
+
+## Employee session
+
+Employee sessions must have a 15-minute inactivity timeout.
+
+Support configurable absolute session expiry.
+
+Automatically lock or log out inactive employees.
+
+## Device identification
+
+Optional browser fingerprinting may use:
+
+https://github.com/fingerprintjs/fingerprintjs
+
+Use it only as an optional device-risk signal.
+
+Browser fingerprinting is not biometric fingerprint authentication and must not replace MFA.
+
+For biometric authentication, use supported WebAuthn/passkey mechanisms where appropriate.
+
+---
+
+# 32. Photograph and signature management
+
+Customer and employee photographs must be stored securely.
+
+Customer signatures must have a unique signature serial number.
+
+Employee signatures must have a bank signature serial number.
+
+Store:
+
+- Document ID
+- Signature serial number
+- Owner ID
+- Bank ID
+- Document type
+- Private storage reference
+- File hash
+- Upload date
+- Uploaded by
+- Verified by
+- Verification status
+- Version
+- Expiry date, where applicable
+
+Do not store sensitive documents in public folders.
+
+Use private object storage with controlled access.
+
+Audit every access to sensitive documents.
+
+---
+
+# 33. Database architecture
+
+Use PostgreSQL as the primary database.
+
+## Development
+
+Use my Windows local PostgreSQL installation.
+
+Example configuration:
+
+```env
+NODE_ENV=development
+
+DATABASE_URL=postgresql://bank_dev:password@localhost:5432/bank_app_dev
+```
+
+Use `.env.example` with placeholders.
+
+Never commit actual credentials.
+
+## Production
+
+Support:
+
+- Self-hosted PostgreSQL
+- Neon PostgreSQL
+- Supabase PostgreSQL
+- Other approved PostgreSQL providers
+
+The application must be provider-independent.
+
+Switching PostgreSQL providers should primarily require configuration changes, not business logic rewrites.
+
+Firebase may be considered for supplementary services but must not replace PostgreSQL as the core financial database.
+
+Use:
+
+- Version-controlled migrations
+- Foreign keys
+- Unique constraints
+- Database transactions
+- Proper indexes
+- Connection pooling
+- Tenant isolation
+- Backup and recovery
+- Point-in-time recovery where supported
+- Migration testing
+- Synthetic development data
+
+Do not copy production customer data into local development.
+
+## Suggested database entities
+
+```text
+banks
+bank_branches
+departments
+employees
+employee_assignments
+employee_transfers
+employee_promotions
+
+users
+roles
+permissions
+user_roles
+role_permissions
+sessions
+trusted_devices
+
+customers
+customer_addresses
+customer_documents
+customer_signatures
+customer_nominees
+customer_relationships
+
+banking_products
+product_versions
+account_number_formats
+account_sequences
+accounts
+account_holders
+account_holds
+account_liens
+
+ledger_accounts
+journal_entries
+journal_lines
+transactions
+transaction_reversals
+
+deposit_accounts
+deposit_interest
+loan_applications
+loans
+loan_schedules
+loan_repayments
+
+cards
+card_requests
+cheque_books
+cheques
+demand_drafts
+
+beneficiaries
+payment_requests
+upi_profiles
+fastag_accounts
+
+approval_workflows
+approval_steps
+approval_requests
+approval_actions
+
+complaints
+disputes
+notifications
+audit_logs
+document_metadata
+
+cash_tills
+vault_movements
+branch_day_operations
+reconciliation_records
+```
+
+Design relationships carefully.
+
+Use bank-scoped constraints to prevent cross-tenant relationships.
+
+---
+
+# 34. API architecture
+
+Create versioned REST APIs.
+
+Examples:
+
+```text
+/api/v1/auth
+/api/v1/banks
+/api/v1/branches
+/api/v1/employees
+/api/v1/customers
+/api/v1/accounts
+/api/v1/products
+/api/v1/transactions
+/api/v1/approvals
+/api/v1/loans
+/api/v1/deposits
+/api/v1/cards
+/api/v1/cheques
+/api/v1/demand-drafts
+/api/v1/beneficiaries
+/api/v1/upi
+/api/v1/fastag
+/api/v1/reports
+/api/v1/notifications
+/api/v1/audit
+```
+
+Requirements:
+
+- Request validation
+- Authentication
+- Authorization
+- Tenant isolation
+- Pagination
+- Filtering
+- Sorting
+- Standard error responses
+- Request correlation IDs
+- Rate limiting
+- Idempotency
+- OpenAPI documentation
+- Audit logging
+
+Do not trust tenant IDs or permissions supplied by the frontend.
+
+Resolve authorization from the authenticated server-side context.
+
+---
+
+# 35. Modern UI/UX design
+
+The application should look like a premium modern banking platform.
+
+Design inspiration:
+
+- Modern digital banking applications
+- Enterprise financial dashboards
+- Professional fintech interfaces
+- Clean and minimal layouts
+
+## Design system
+
+Use:
+
+- Consistent typography
+- Modern cards
+- Rounded corners
+- Subtle shadows
+- Professional color palette
+- Clear spacing
+- Responsive grids
+- Accessible contrast
+- Consistent icons
+- Smooth but subtle animations
+- Skeleton loading states
+- Toast notifications
+- Confirmation dialogs
+- Empty states
+- Error states
+- Accessible forms
+- Searchable tables
+
+## Desktop layout
+
+- Collapsible sidebar
+- Top navigation
+- Breadcrumbs
+- Global search
+- Notification centre
+- User profile menu
+- Main dashboard content
+
+## Mobile layout
+
+- Bottom navigation
+- Touch-friendly controls
+- Responsive account cards
+- Mobile-friendly transaction forms
+- Secure confirmation screens
+
+## Dashboard design
+
+Include:
+
+- Balance cards
+- Account summaries
+- Financial charts
+- Recent transactions
+- Quick actions
+- Pending approvals
+- Notifications
+- Activity timeline
+
+Create different layouts for:
+
+1. Platform administrator
+2. Bank administrator
+3. Head Office
+4. Branch employees
+5. Customers
+
+Do not use the same dashboard for every role.
+
+Support light and dark themes.
+
+Support English and Hindi.
+
+---
+
+# 36. Security requirements
+
+Security is mandatory.
+
+Implement:
+
+- Tenant isolation
+- RBAC
+- MFA
+- Secure password hashing
+- Encryption in transit
+- Encryption at rest
+- Secure secrets management
+- Input validation
+- SQL injection prevention
+- XSS prevention
+- CSRF protection
+- Rate limiting
+- Session security
+- Audit logging
+- Secure file uploads
+- Malware scanning for uploads
+- Private document storage
+- Data masking
+- Data retention policies
+- Backup security
+- Dependency vulnerability scanning
+- Security testing
+
+Never log:
+
+- Passwords
+- OTPs
+- PINs
+- CVVs
+- Full card credentials
+- Secret keys
+- Unnecessary sensitive personal data
+
+Production secrets must use a secure secrets manager.
+
+---
+
+# 37. Audit system
+
+Maintain comprehensive audit records.
+
+Record:
+
+- Bank ID
+- Branch ID
+- User ID
+- Employee ID
+- Action
+- Resource type
+- Resource ID
+- Timestamp
+- Request ID
+- Approval reference
+- Outcome
+- Reason
+- Relevant masked changes
+
+Audit records must be protected against unauthorized modification.
+
+Financial and privileged actions must be traceable.
+
+Use tamper-evident logging and restricted access.
+
+---
+
+# 38. Notifications
+
+Support:
+
+- Email
+- SMS
+- In-app notifications
+- Push notifications
+- Administrative alerts
+
+Notification events:
+
+- Account created
+- Login detected
+- Password changed
+- Transaction completed
+- Transaction failed
+- Loan approved
+- Loan rejected
+- EMI due
+- FD matured
+- RD installment due
+- Card issued
+- Cheque book issued
+- Approval required
+- Employee transfer
+- Employee promotion
+- Suspicious activity
+
+Use background jobs and retry mechanisms.
+
+Never include unnecessary sensitive information in notifications.
+
+---
+
+# 39. Reports and analytics
+
+Provide:
+
+- Customer reports
+- Account reports
+- Deposit reports
+- Loan reports
+- Transaction reports
+- Branch reports
+- Employee reports
+- Cash reports
+- Card reports
+- Cheque reports
+- Approval reports
+- Fraud reports
+- Audit reports
+- Financial statements
+- Regulatory reports
+
+Support:
+
+- Date filters
+- Branch filters
+- Product filters
+- CSV export
+- PDF export
+- Excel export where appropriate
+
+All reports must enforce permissions and tenant isolation.
+
+---
+
+# 40. AI banking features
+
+Plan optional AI features:
+
+- Customer support assistant
+- Transaction explanations
+- Spending analysis
+- Fraud detection assistance
+- Suspicious activity alerts
+- Loan document assistance
+- Management analytics
+- Branch performance analysis
+- Financial forecasting
+
+AI must not independently:
+
+- Authorize payments.
+- Approve loans.
+- Change customer balances.
+- Override compliance controls.
+- Approve employee promotions.
+- Access unauthorized customer information.
+
+Consequential decisions require authorized human review.
+
+---
+
+# 41. India-specific compliance
+
+Plan for applicable requirements from:
+
+- Reserve Bank of India
+- KYC and AML regulations
+- NPCI
+- UPI operating requirements
+- FASTag requirements
+- Digital Personal Data Protection requirements
+- CERT-In requirements
+- PCI DSS, where applicable
+- Banking audit requirements
+- Payment system regulations
+- Data retention requirements
+- Outsourcing and technology risk requirements
+
+Verify applicable rules with current official sources before implementation.
+
+Do not invent regulatory requirements.
+
+Do not claim the application is compliant merely because features exist.
+
+Production deployment requires approval from the participating bank and qualified compliance, security and financial professionals.
+
+---
+
+# 42. Project documentation
+
+Maintain the existing documentation folder.
+
+Required documents:
+
+```text
+banking-platform/docs/
+├── REQUIREMENTS.md
+├── AGENTS.md
+├── ARCHITECTURE.md
+├── TECH_STACK.md
+├── TASKS.md
+├── API.md
+├── DATABASE.md
+├── CODING_STANDARDS.md
+├── TESTING.md
+├── CHANGELOG.md
+├── DEPLOYMENT.md
+├── PLAN.md
+├── DESIGN.md
+├── SECURITY.md
+├── CONTEXT.md
+├── DECISIONS.md
+├── PROMPTS.md
+├── ERRORS.md
+├── RBAC.md
+├── APPROVAL_WORKFLOW.md
+├── LEDGER.md
+├── COMPLIANCE.md
+├── KYC.md
+├── BRANCH_MANAGEMENT.md
+├── ACCOUNT_NUMBERING.md
+├── PRODUCT_CATALOG.md
+├── PRODUCT_CONFIGURATION.md
+├── DATABASE_PROVIDERS.md
+├── DATABASE_MIGRATIONS.md
+├── DATABASE_ENVIRONMENTS.md
+├── DATABASE_BACKUP.md
+├── BACKUP_RECOVERY.md
+├── AUDIT.md
+├── DATA_PRIVACY.md
+├── INTEGRATIONS.md
+├── NOTIFICATIONS.md
+├── BENEFICIARIES.md
+├── DISPUTES.md
+├── CORPORATE_BANKING.md
+├── CORPORATE_ACCESS.md
+├── CASH_MANAGEMENT.md
+├── DAY_END_OPERATIONS.md
+├── STANDING_INSTRUCTIONS.md
+├── FRAUD_MANAGEMENT.md
+├── AI_FEATURES.md
+├── CUSTOMER_SECURITY.md
+├── REGULATORY_REPORTING.md
+└── GLOSSARY.md
+```
+
+Update documentation as implementation progresses.
+
+Do not generate empty placeholder documents.
+
+---
+
+# 43. Suggested project structure
+
+```text
+bank/
+├── app/
+│   ├── (auth)/
+│   ├── (customer)/
+│   ├── (branch)/
+│   ├── (head-office)/
+│   ├── (bank-admin)/
+│   └── (platform-admin)/
+│
+├── components/
+│   ├── ui/
+│   ├── layouts/
+│   ├── dashboards/
+│   ├── forms/
+│   └── banking/
+│
+├── backend/
+│   ├── src/
+│   │   ├── auth/
+│   │   ├── tenants/
+│   │   ├── banks/
+│   │   ├── branches/
+│   │   ├── employees/
+│   │   ├── customers/
+│   │   ├── accounts/
+│   │   ├── products/
+│   │   ├── approvals/
+│   │   ├── ledger/
+│   │   ├── transactions/
+│   │   ├── deposits/
+│   │   ├── loans/
+│   │   ├── cards/
+│   │   ├── cheques/
+│   │   ├── demand-drafts/
+│   │   ├── beneficiaries/
+│   │   ├── upi/
+│   │   ├── fastag/
+│   │   ├── reports/
+│   │   ├── notifications/
+│   │   ├── audit/
+│   │   ├── integrations/
+│   │   └── common/
+│   └── tests/
+│
+├── database/
+│   ├── migrations/
+│   └── seeds/
+│
+├── lib/
+├── hooks/
+├── types/
+├── services/
+├── tests/
+├── public/
+├── banking-platform/
+│   └── docs/
+├── .env.example
+├── docker-compose.yml
+├── package.json
+├── AGENTS.md
+└── README.md
+```
+
+Adapt this structure to the existing repository where necessary.
+
+---
+
+# 44. Development phases
+
+## Phase 1 — Foundation
+
+- Inspect repository
+- Finalize architecture
+- Node.js and TypeScript backend
+- PostgreSQL connection
+- Environment configuration
+- Shared UI design system
+- Authentication foundation
+- Tenant isolation
+- Role and permission foundation
+- Portal layouts
+
+## Phase 2 — Bank and branch administration
+
+- Bank tenant creation
+- Bank administrator creation
+- Branch creation
+- IFSC management
+- Department management
+- Employee creation
+- Employee assignment
+- Role management
+- Employee transfers
+- Promotion requests
+
+## Phase 3 — Customer onboarding
+
+- Customer registration
+- Customer ID generation
+- KYC
+- Photograph upload
+- Signature serial number
+- Customer verification
+- Customer search
+- Customer profile
+
+## Phase 4 — Approval engine
+
+- Maker-checker
+- Approval queues
+- Multi-level approvals
+- Rejection
+- Resubmission
+- Approval history
+- Notifications
+
+## Phase 5 — Core banking
+
+- Account-number generation
+- Savings accounts
+- Current accounts
+- Account opening
+- Account relationships
+- Double-entry ledger
+- Balances
+- Transaction engine
+- Reversals
+- Holds and liens
+
+## Phase 6 — Branch operations
+
+- Teller operations
+- Cash deposits
+- Cash withdrawals
+- Vault management
+- Branch opening
+- Branch closing
+- Reconciliation
+
+## Phase 7 — Banking products
+
+- FD
+- RD
+- Interest calculations
+- Product configuration
+- Loan applications
+- Loan approvals
+- Loan disbursement
+- Repayment schedules
+
+## Phase 8 — Cards and cheque services
+
+- Debit cards
+- Credit cards
+- Card requests
+- Card controls
+- Green PIN integration
+- Cheque book requests
+- Cheque clearing
+- Demand drafts
+- Pay orders
+
+## Phase 9 — Customer digital banking
+
+- Customer dashboard
+- Account management
+- Transaction history
+- Statements
+- Email statements
+- Beneficiaries
+- FD and RD requests
+- Loan requests
+- Card requests
+- Customer profile
+- Security settings
+
+## Phase 10 — Payment integrations
+
+- UPI
+- FASTag
+- NEFT
+- RTGS
+- IMPS
+- Payment status
+- Settlement
+- Reconciliation
+- Disputes
+
+## Phase 11 — Advanced banking
+
+- Corporate banking
+- Bulk payments
+- Standing instructions
+- Nominee management
+- Deceased customer claims
+- Locker management
+- Forex
+- Trade finance
+- Insurance distribution
+
+## Phase 12 — Production readiness
+
+- Security audit
+- Performance testing
+- Load testing
+- Financial integrity testing
+- Disaster recovery testing
+- Regulatory review
+- Accessibility testing
+- Deployment documentation
+- Operational monitoring
+
+---
+
+# 45. Testing requirements
+
+Implement:
+
+- Unit tests
+- Integration tests
+- API tests
+- Database tests
+- End-to-end tests
+- Authorization tests
+- Tenant isolation tests
+- Financial ledger tests
+- Concurrency tests
+- Idempotency tests
+- Approval workflow tests
+- Security tests
+- Performance tests
+
+Critical test cases:
+
+1. One bank cannot access another bank's customers.
+2. An employee cannot approve their own restricted request.
+3. Duplicate transactions cannot debit an account twice.
+4. Every posted journal balances.
+5. Concurrent account creation cannot generate duplicate numbers.
+6. Unauthorized employees cannot access customer documents.
+7. Employee sessions expire after 15 minutes of inactivity.
+8. Reversed transactions preserve the original record.
+9. Customer statements include only authorized accounts.
+10. A customer cannot create an active bank account without the required employee-controlled onboarding process.
+11. Employee transfers revoke previous branch access.
+12. Failed transactions do not leave partial ledger entries.
+
+Use synthetic test data only.
+
+---
+
+# 46. Development rules
+
+Follow these rules throughout development:
+
+- Use Node.js and TypeScript.
+- Use PostgreSQL.
+- Preserve the existing Next.js project.
+- Do not introduce Java or Spring Boot.
+- Do not create duplicate applications unnecessarily.
+- Implement real backend APIs.
+- Connect frontend forms to backend APIs.
+- Persist data in PostgreSQL.
+- Validate all requests server-side.
+- Enforce permissions server-side.
+- Use database migrations.
+- Never hardcode credentials.
+- Never use real customer data for testing.
+- Never expose private documents publicly.
+- Do not create fake successful banking transactions.
+- Clearly label sandbox integrations.
+- Keep modules independent.
+- Update documentation after implementation.
+- Test each feature before marking it complete.
+- Do not mark unfinished features as completed.
+- Do not silently change approved architecture.
+- Record important decisions in DECISIONS.md.
+
+---
+
+# 47. Current implementation instruction
+
+Start by inspecting the existing repository and documentation.
+
+Then implement Phase 1 only.
+
+Do not stop after generating documentation.
+
+Create the actual frontend and backend foundation files.
+
+Use my local Windows PostgreSQL database for development.
+
+If database credentials are unavailable, create `.env.example` and explain how I should configure my local `.env` file.
+
+Do not invent credentials.
+
+Do not connect to production banking networks.
+
+Use synthetic seed data for development.
+
+After completing Phase 1:
+
+1. Run available tests.
+2. Run TypeScript checks.
+3. Run linting.
+4. Verify the application builds.
+5. Update TASKS.md.
+6. Update CHANGELOG.md.
+7. Explain which files were created or modified.
+8. Provide exact Windows commands to start the application.
+9. List any remaining configuration steps.
+10. Stop and wait for my approval before Phase 2.
+
+The goal is a fully functional, secure, modular, multi-bank banking platform with excellent UI/UX, not merely a visual banking dashboard.
