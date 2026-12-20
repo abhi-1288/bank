@@ -1,5 +1,5 @@
 import { ShieldCheck, Landmark, LockKeyhole } from "lucide-react";
-import { LoginForm } from "@/components/auth/login-form";
+import { SignupForm } from "@/components/auth/signup-form";
 
 export default function SignupPage() {
   return (
@@ -33,18 +33,18 @@ export default function SignupPage() {
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-white/60">Development build · synthetic data only</p>
           </div>
+          <p className="text-[11px] text-white/60">Development build · synthetic data only</p>
         </section>
         <section className="p-7 sm:p-10">
           <div className="mb-7">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">Secure access</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">Platform onboarding</p>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink">Create your account</h2>
             <p className="mt-1.5 text-sm text-muted">
-              Choose the portal you are authorized to use and register your synthetic identity.
+              Register a Platform Admin identity to manage tenant banks and monitor system health.
             </p>
           </div>
-          <LoginForm defaultTenantCode="SYNTHA" />
+          <SignupForm />
         </section>
       </div>
     </main>

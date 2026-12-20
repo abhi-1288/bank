@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate, LoginError } from "@/lib/auth/login";
 import { applySessionCookie } from "@/lib/auth/session";
+import { isDbUnavailableError } from "@/lib/db/pool";
 import { badRequest, problem, validationErrors } from "@/lib/http/problem";
 import { loginSchema } from "@/lib/validation";
 import type { Portal } from "@/lib/rbac/permissions";
@@ -34,6 +35,14 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof LoginError) {
       return problem(error.status, error.code, error.status === 401 ? "Invalid credentials" : "Login failed", error.message);
+    }
+    if (isDbUnavailableError(error)) {
+      return problem(
+        503,
+        "DATABASE_UNAVAILABLE",
+        "Database unavailable",
+        "PostgreSQL is not reachable in this environment. Configure DATABASE_URL or provision Cloud SQL to enable sign-in.",
+      );
     }
     throw error;
   }

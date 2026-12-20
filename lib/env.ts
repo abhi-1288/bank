@@ -1,7 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 
 const schema = z.object({
-  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  DATABASE_URL: z.string().min(1).optional(),
   AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
   APP_ENV: z.enum(["development", "test", "staging", "production"]).default("development"),
   NEXT_PUBLIC_APP_NAME: z.string().default("BANK APP"),
@@ -15,10 +16,27 @@ const schema = z.object({
 export type AppEnv = z.infer<typeof schema>;
 
 let cached: AppEnv | null = null;
+let ephemeralSecret: string | null = null;
+
+function resolveAuthSecret(): string | undefined {
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  if (process.env.APP_ENV === "production") return undefined;
+  if (!ephemeralSecret) {
+    ephemeralSecret = randomBytes(32).toString("hex");
+    console.warn("[AI Studio] AUTH_SECRET not set — using an ephemeral process-local secret.");
+  }
+  return ephemeralSecret;
+}
 
 export function getEnv(): AppEnv {
   if (cached) return cached;
-  const parsed = schema.safeParse(process.env);
+  const parsed = schema.safeParse({
+    ...process.env,
+    AUTH_SECRET: resolveAuthSecret(),
+    DATABASE_URL: process.env.DATABASE_URL || undefined,
+    REDIS_URL: process.env.REDIS_URL || undefined,
+    POSTGRES_ADMIN_URL: process.env.POSTGRES_ADMIN_URL || undefined,
+  });
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`Invalid environment configuration: ${details}`);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { signupPlatformAdmin } from "@/lib/auth/signup";
 import { signupSchema } from "@/lib/validation";
+import { isDbUnavailableError } from "@/lib/db/pool";
 import { badRequest, problem, validationErrors } from "@/lib/http/problem";
 import { applySessionCookie } from "@/lib/auth/session";
 
@@ -30,6 +31,14 @@ export async function POST(request: NextRequest) {
     applySessionCookie(response, result.cookie);
     return response;
   } catch (error) {
+    if (isDbUnavailableError(error)) {
+      return problem(
+        503,
+        "DATABASE_UNAVAILABLE",
+        "Database unavailable",
+        "PostgreSQL is not reachable in this environment. Configure DATABASE_URL or provision Cloud SQL to enable sign-up.",
+      );
+    }
     if (error instanceof Error) {
       const code = (error as { code?: string }).code ?? "SIGNUP_FAILED";
       return problem(400, code, "Signup failed", error.message);

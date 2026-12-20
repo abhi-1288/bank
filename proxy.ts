@@ -32,6 +32,6 @@ export const config = {
     "/head-office/:path*",
     "/branch/:path*",
     "/customer/:path*",
-    "/api/v1/((?!auth/login).*)",
+    "/api/v1/((?!auth/login|auth/signup).*)",
   ],
 };

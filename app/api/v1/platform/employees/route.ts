@@ -8,7 +8,6 @@ export async function POST(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.employee.create");
   if (auth.error) return auth.error;
 
-  const session = auth.session;
   const parsed = queryListSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return badRequest("Invalid query.", validationErrors(parsed.error.issues));
 
@@ -37,7 +36,6 @@ export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.employee.read");
   if (auth.error) return auth.error;
 
-  const session = auth.session;
   const parsed = queryListSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return badRequest("Invalid query.", validationErrors(parsed.error.issues));
 

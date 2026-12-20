@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, LockKeyhole, Mail, User } from "lucide-react";
+import { ArrowRight, LockKeyhole, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Alert } from "@/components/ui/feedback";
@@ -29,7 +30,6 @@ export function LoginForm({ defaultTenantCode }: { defaultTenantCode?: string })
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [showSignup, setShowSignup] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -37,7 +37,7 @@ export function LoginForm({ defaultTenantCode }: { defaultTenantCode?: string })
     setError(null);
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/auth/${showSignup ? "signup" : "login"}`, {
+      const response = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -117,23 +117,16 @@ export function LoginForm({ defaultTenantCode }: { defaultTenantCode?: string })
           />
         </div>
       </Field>
-      {showSignup ? (
-        <div className="mt-3 pt-3 border-t border-line text-center">
-          <p className="text-xs text-muted">Don't have an account?</p>
-          <Button
-            type="submit"
-            size="sm"
-            onClick={() => setShowSignup((v) => !v)}
-            className={cn("w-full justify-center", "bg-surface2 text-ink border border-line hover:bg-surface")}
-          >
-            Create account
-          </Button>
-        </div>
-      ) : null}
       <Button type="submit" size="lg" className={cn("w-full")} disabled={loading}>
         {loading ? "Signing in…" : "Sign in"}
         {!loading ? <ArrowRight className="size-4" aria-hidden /> : null}
       </Button>
+      <div className="border-t border-line pt-4 text-center text-sm text-muted">
+        Don&apos;t have an account?{" "}
+        <Link href="/signup" className="font-semibold text-brand hover:underline">
+          Create account
+        </Link>
+      </div>
       <p className="text-center text-[11px] leading-relaxed text-muted">
         Development environment only. Use clearly labeled synthetic identities. No real customer data.
       </p>

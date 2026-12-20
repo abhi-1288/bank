@@ -2,13 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
 import { queryListSchema } from "@/lib/validation";
-import { badRequest, problem, validationErrors } from "@/lib/http/problem";
+import { badRequest, validationErrors } from "@/lib/http/problem";
 
 export async function POST(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.customer.create");
   if (auth.error) return auth.error;
 
-  const session = auth.session;
   const parsed = queryListSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return badRequest("Invalid query.", validationErrors(parsed.error.issues));
 
@@ -49,7 +48,6 @@ export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.customer.read");
   if (auth.error) return auth.error;
 
-  const session = auth.session;
   const parsed = queryListSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return badRequest("Invalid query.", validationErrors(parsed.error.issues));
 
