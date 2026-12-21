@@ -1,14 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Dialog from "@mui/material/Dialog";
+import DialogTitle from "@mui/material/DialogTitle";
+import DialogContent from "@mui/material/DialogContent";
+import DialogActions from "@mui/material/DialogActions";
+import Tabs from "@mui/material/Tabs";
+import Tab from "@mui/material/Tab";
+import IconButton from "@mui/material/IconButton";
+import CloseRounded from "@mui/icons-material/CloseRounded";
+import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
 import { Check, Copy, Eye, EyeOff, Search, UserPlus } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/feedback";
+import { CustomerAvatar, SignaturePreview } from "@/components/banking/visual-assets";
 import { useSandboxData } from "@/components/banking/portal-data-hook";
-import { formatINR } from "@/lib/format";
+import { formatINR, formatShortDate } from "@/lib/format";
 import type { BankAccount, BankingProduct, BranchRecord, CustomerRecord, CustomerType } from "@/lib/bank-engine/types";
 
 interface BranchCustomersSnapshot {
@@ -58,6 +68,8 @@ export function BranchCustomersConsole() {
     loginEnabled: boolean;
   } | null>(null);
   const [copiedAcc, setCopiedAcc] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
+  const [profileTab, setProfileTab] = useState<"OVERVIEW" | "ACCOUNTS" | "SIGNATURE" | "NOMINEE">("OVERVIEW");
 
   if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
 
@@ -325,8 +337,13 @@ export function BranchCustomersConsole() {
                 return (
                   <tr key={c.id} className="hover:bg-surface2/40">
                     <td className="px-5 py-3.5">
-                      <p className="font-semibold text-ink">{c.fullName}</p>
-                      <p className="font-mono text-xs text-muted">{c.customerNo} · {c.mobile}</p>
+                      <div className="flex items-center gap-3">
+                        <CustomerAvatar name={c.fullName} size={36} />
+                        <div>
+                          <p className="font-semibold text-ink">{c.fullName}</p>
+                          <p className="font-mono text-xs text-muted">{c.customerNo} · {c.mobile}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-muted">{c.customerType}</td>
                     <td className="px-4 py-3.5">
@@ -349,7 +366,19 @@ export function BranchCustomersConsole() {
                       {formatINR(totalBal)}
                     </td>
                     <td className="px-5 py-3.5">
-                      <StatusBadge status={c.status} />
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={c.status} />
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setSelectedCustomer(c);
+                            setProfileTab("OVERVIEW");
+                          }}
+                        >
+                          <VisibilityRounded sx={{ fontSize: 15 }} /> 360°
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -365,6 +394,115 @@ export function BranchCustomersConsole() {
           </table>
         </div>
       </Card>
+
+      {/* Customer 360° Profile Dialog */}
+      <Dialog
+        open={Boolean(selectedCustomer)}
+        onClose={() => setSelectedCustomer(null)}
+        maxWidth="md"
+        fullWidth
+      >
+        {selectedCustomer ? (
+          <>
+            <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, pb: 1 }}>
+              <div className="flex items-center gap-3.5">
+                <CustomerAvatar name={selectedCustomer.fullName} size={50} />
+                <div>
+                  <p className="text-lg font-bold text-ink">{selectedCustomer.fullName}</p>
+                  <p className="font-mono text-xs text-muted">
+                    {selectedCustomer.customerNo} · {selectedCustomer.customerType} · Since {formatShortDate(selectedCustomer.createdAt)}
+                  </p>
+                </div>
+              </div>
+              <IconButton onClick={() => setSelectedCustomer(null)} aria-label="Close customer profile">
+                <CloseRounded />
+              </IconButton>
+            </DialogTitle>
+            <DialogContent dividers>
+              <Tabs
+                value={profileTab}
+                onChange={(_, v) => setProfileTab(v)}
+                sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5 }}
+              >
+                <Tab value="OVERVIEW" label="Overview & KYC" />
+                <Tab value="ACCOUNTS" label={`Accounts (${(accountByCustomer.get(selectedCustomer.id) ?? []).length})`} />
+                <Tab value="SIGNATURE" label="Signature" />
+                <Tab value="NOMINEE" label="Nominee" />
+              </Tabs>
+
+              {profileTab === "OVERVIEW" ? (
+                <div className="grid gap-3 sm:grid-cols-2 text-sm">
+                  <div className="rounded-xl bg-surface2/55 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase text-muted">Mobile & Email</p>
+                    <p className="mt-1 font-medium text-ink">{selectedCustomer.mobile}</p>
+                    <p className="text-xs text-muted">{selectedCustomer.email || "—"}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface2/55 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase text-muted">KYC & Risk Class</p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <StatusBadge status={selectedCustomer.kycStatus} />
+                      <span className="font-mono text-xs text-muted">{selectedCustomer.panMasked}</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-surface2/55 p-3.5 sm:col-span-2">
+                    <p className="text-[11px] font-semibold uppercase text-muted">Residential Address</p>
+                    <p className="mt-1 text-ink">{selectedCustomer.address}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface2/55 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase text-muted">Occupation</p>
+                    <p className="mt-1 text-ink">{selectedCustomer.occupation || "—"}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface2/55 p-3.5">
+                    <p className="text-[11px] font-semibold uppercase text-muted">Customer Status</p>
+                    <div className="mt-1">
+                      <StatusBadge status={selectedCustomer.status} />
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {profileTab === "ACCOUNTS" ? (
+                <div className="space-y-3">
+                  {(accountByCustomer.get(selectedCustomer.id) ?? []).map((acc) => (
+                    <div key={acc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
+                      <div>
+                        <p className="text-xs font-semibold text-muted">{acc.productName}</p>
+                        <p className="font-mono text-sm font-bold text-ink">{acc.accountNumber}</p>
+                        <p className="font-mono text-[11px] text-muted">IFSC: {acc.ifsc}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono text-base font-bold text-ink tabular">{formatINR(acc.ledgerBalancePaise)}</p>
+                        <StatusBadge status={acc.status} />
+                      </div>
+                    </div>
+                  ))}
+                  {(accountByCustomer.get(selectedCustomer.id) ?? []).length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted">No accounts linked yet.</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {profileTab === "SIGNATURE" ? (
+                <SignaturePreview
+                  holderName={selectedCustomer.fullName}
+                  serialNo={selectedCustomer.signatureSerialNo}
+                />
+              ) : null}
+
+              {profileTab === "NOMINEE" ? (
+                <div className="rounded-xl bg-surface2/55 p-4 text-sm">
+                  <p className="text-[11px] font-semibold uppercase text-muted">Registered Nominee</p>
+                  <p className="mt-1 text-base font-semibold text-ink">{selectedCustomer.nomineeName || "Not provided"}</p>
+                  <p className="text-xs text-muted">Relationship: {selectedCustomer.nomineeRelation || "—"}</p>
+                </div>
+              ) : null}
+            </DialogContent>
+            <DialogActions sx={{ px: 3, py: 2 }}>
+              <Button variant="secondary" onClick={() => setSelectedCustomer(null)}>Close</Button>
+            </DialogActions>
+          </>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

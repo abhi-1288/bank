@@ -1,11 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeftRight, Bell, CreditCard, FileText, Landmark, ShieldCheck } from "lucide-react";
+import AccountBalanceRounded from "@mui/icons-material/AccountBalanceRounded";
+import AccountBalanceWalletRounded from "@mui/icons-material/AccountBalanceWalletRounded";
+import CreditCardRounded from "@mui/icons-material/CreditCardRounded";
+import DescriptionRounded from "@mui/icons-material/DescriptionRounded";
+import NotificationsActiveRounded from "@mui/icons-material/NotificationsActiveRounded";
+import SavingsRounded from "@mui/icons-material/SavingsRounded";
+import SecurityRounded from "@mui/icons-material/SecurityRounded";
+import SwapHorizRounded from "@mui/icons-material/SwapHorizRounded";
+import TrendingDownRounded from "@mui/icons-material/TrendingDownRounded";
+import TrendingUpRounded from "@mui/icons-material/TrendingUpRounded";
+import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
+import { BankCard, ProductIllustration } from "@/components/banking/visual-assets";
 import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatDateTime, formatINR, formatShortDate } from "@/lib/format";
 import type {
@@ -48,52 +59,75 @@ export function CustomerOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            {data.tenant?.displayName ?? "Synthetic Bank"} · Internet Banking
-          </p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-ink">
-            Welcome back, {data.customer?.fullName.split(" ")[0] ?? "Customer"}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            CIF {data.customer?.customerNo} · KYC {data.customer?.kycStatus} · All payment rails operate in Sandbox mode
-          </p>
+      {/* Modern Hero Welcome Banner */}
+      <section className="hero-banking relative overflow-hidden rounded-3xl p-6 text-white shadow-lg sm:p-8">
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-teal-200">
+              {data.tenant?.displayName ?? "BANK APP"} · Internet Banking
+            </p>
+            <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
+              Welcome back, {data.customer?.fullName.split(" ")[0] ?? "Customer"}
+            </h2>
+            <p className="mt-1 text-xs text-white/75">
+              CIF {data.customer?.customerNo ?? "—"} · KYC {data.customer?.kycStatus ?? "—"} · Payment rails operate in Sandbox mode
+            </p>
+            <div className="mt-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                Total Available Balance
+              </p>
+              <p className="tabular mt-1 font-mono text-3xl font-bold tracking-tight sm:text-4xl">
+                {formatINR(totalAvailable)}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {[
+              { href: "/customer/payments", label: "Transfer / UPI", Icon: SwapHorizRounded },
+              { href: "/customer/statements", label: "Statements", Icon: DescriptionRounded },
+              { href: "/customer/cards-services", label: "Cards & Cheque", Icon: CreditCardRounded },
+              { href: "/customer/deposits-loans", label: "FD / RD / Loan", Icon: SavingsRounded },
+            ].map(({ href, label, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 px-4 py-3 text-center text-xs font-semibold text-white backdrop-blur-sm transition-all hover:bg-white/20"
+              >
+                <Icon sx={{ fontSize: 20, color: "#5eead4" }} />
+                <span className="whitespace-nowrap">{label}</span>
+              </Link>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/customer/payments" className="inline-flex h-9 items-center gap-2 rounded-lg bg-brand px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover">
-            <ArrowLeftRight className="size-3.5" /> Transfer / UPI
-          </Link>
-          <Link href="/customer/statements" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface2">
-            <FileText className="size-3.5" /> Statements
-          </Link>
-        </div>
-      </div>
+      </section>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Total Available Balance"
-          value={formatINR(totalAvailable)}
+          label="Ledger Balance"
+          value={formatINR(totalLedger)}
           tone="success"
-          hint={`Ledger: ${formatINR(totalLedger)}`}
+          hint={`Available: ${formatINR(totalAvailable)}`}
+          icon={<AccountBalanceWalletRounded />}
         />
         <StatCard
           label="FD / RD Holdings"
           value={formatINR(totalDeposits, true)}
           hint={`${data.deposits.length} active deposit(s)`}
-          icon={<Landmark className="size-4" />}
+          icon={<SavingsRounded />}
         />
         <StatCard
           label="Loan Outstanding"
           value={formatINR(totalLoanOutstanding, true)}
           tone={totalLoanOutstanding > 0 ? "warning" : "brand"}
           hint={`${data.loans.length} loan account(s)`}
+          icon={<AccountBalanceRounded />}
         />
         <StatCard
           label="Cards & Alerts"
           value={data.cards.length}
           hint={`${unreadCount} unread notification(s)`}
-          icon={<CreditCard className="size-4" />}
+          icon={<CreditCardRounded />}
         />
       </div>
 
@@ -101,28 +135,36 @@ export function CustomerOverview() {
         <div className="space-y-5 lg:col-span-2">
           <Card>
             <CardHeader title="Your accounts" subtitle="Savings, current, and linked operative accounts" />
-            <div className="grid gap-3 p-5 sm:grid-cols-2">
+            <div className="grid gap-4 p-5 sm:grid-cols-2">
               {data.accounts.map((acc) => {
                 const avail = Math.max(0, acc.ledgerBalancePaise - acc.holdBalancePaise - acc.lienBalancePaise);
+                const isCurrent = /current/i.test(acc.productName);
                 return (
-                  <div key={acc.id} className="rounded-xl border border-line bg-surface2/40 p-4">
+                  <div
+                    key={acc.id}
+                    className="rounded-2xl border border-line bg-surface2/35 p-4 transition-colors hover:bg-surface2/60"
+                  >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold text-muted">{acc.productName}</p>
-                        <p className="mt-0.5 font-mono text-sm font-bold text-ink">{acc.accountNumber}</p>
+                      <div className="flex items-start gap-3">
+                        <ProductIllustration kind={isCurrent ? "CURRENT" : "SAVINGS"} className="size-10" />
+                        <div>
+                          <p className="text-xs font-semibold text-muted">{acc.productName}</p>
+                          <p className="mt-0.5 font-mono text-sm font-bold text-ink">{acc.accountNumber}</p>
+                        </div>
                       </div>
                       <StatusBadge status={acc.status} />
                     </div>
                     <p className="mt-4 font-mono text-xl font-bold text-ink tabular">{formatINR(avail)}</p>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px] text-muted">
                       <span className="font-mono">IFSC: {acc.ifsc}</span>
-                      <span>
-                        Hold/Lien: {formatINR(acc.holdBalancePaise + acc.lienBalancePaise)}
-                      </span>
+                      <span>Hold/Lien: {formatINR(acc.holdBalancePaise + acc.lienBalancePaise)}</span>
                     </div>
                   </div>
                 );
               })}
+              {data.accounts.length === 0 ? (
+                <p className="col-span-full py-8 text-center text-sm text-muted">No accounts linked yet.</p>
+              ) : null}
             </div>
           </Card>
 
@@ -131,8 +173,11 @@ export function CustomerOverview() {
               title="Recent transactions"
               subtitle="Posted double-entry ledger entries touching your accounts"
               action={
-                <Link href="/customer/statements" className="text-xs font-semibold text-brand hover:underline">
-                  View all
+                <Link
+                  href="/customer/statements"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                >
+                  View all <ArrowForwardRounded sx={{ fontSize: 14 }} />
                 </Link>
               }
             />
@@ -143,15 +188,26 @@ export function CustomerOverview() {
                 const isCredit = (myLine?.creditPaise ?? 0) > 0;
                 const amount = isCredit ? myLine?.creditPaise ?? 0 : myLine?.debitPaise ?? 0;
                 return (
-                  <div key={j.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink">{j.narration}</p>
-                      <p className="text-xs text-muted">
-                        {formatDateTime(j.postedAt)} · <span className="font-mono">{j.channel}</span>
-                      </p>
+                  <div key={j.id} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-surface2/40">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`grid size-9 shrink-0 place-items-center rounded-xl ${
+                          isCredit
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "bg-slate-500/10 text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {isCredit ? <TrendingDownRounded sx={{ fontSize: 18 }} /> : <TrendingUpRounded sx={{ fontSize: 18 }} />}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-ink">{j.narration}</p>
+                        <p className="text-xs text-muted">
+                          {formatDateTime(j.postedAt)} · <span className="font-mono">{j.channel}</span>
+                        </p>
+                      </div>
                     </div>
                     <p
-                      className={`shrink-0 font-mono text-sm font-semibold tabular ${
+                      className={`shrink-0 font-mono text-sm font-bold tabular ${
                         isCredit ? "text-emerald-600 dark:text-emerald-400" : "text-ink"
                       }`}
                     >
@@ -170,65 +226,73 @@ export function CustomerOverview() {
 
         <div className="space-y-5">
           {activeCard ? (
-            <div className="rounded-2xl bg-gradient-to-br from-[#0f3d6e] via-[#134c88] to-[#0b2545] p-5 text-white shadow-sm">
-              <div className="flex items-center justify-between text-xs opacity-80">
-                <span>{activeCard.type} CARD</span>
-                <span className="font-semibold">{activeCard.network}</span>
-              </div>
-              <p className="mt-6 font-mono text-lg tracking-widest">{activeCard.maskedNumber}</p>
-              <div className="mt-5 flex items-end justify-between text-xs">
-                <div>
-                  <p className="opacity-70">CARD HOLDER</p>
-                  <p className="font-semibold uppercase">{activeCard.holderName}</p>
-                </div>
-                <div className="text-right">
-                  <p className="opacity-70">VALID THRU</p>
-                  <p className="font-mono font-semibold">{activeCard.expiry}</p>
-                </div>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-white/15 pt-3 text-[11px]">
-                <span>Limit: {formatINR(activeCard.dailyLimitPaise)}/day</span>
-                <Link href="/customer/cards-services" className="font-semibold underline">
-                  Manage
+            <BankCard
+              bankName={data.tenant?.displayName ?? "BANK APP"}
+              type={activeCard.type}
+              network={activeCard.network}
+              maskedNumber={activeCard.maskedNumber}
+              holderName={activeCard.holderName}
+              expiry={activeCard.expiry}
+              status={activeCard.status}
+              dailyLimitPaise={activeCard.dailyLimitPaise}
+              footer={
+                <Link href="/customer/cards-services" className="font-bold text-teal-200 hover:underline">
+                  Manage card →
                 </Link>
+              }
+            />
+          ) : (
+            <Card className="p-5">
+              <div className="flex items-start gap-3">
+                <ProductIllustration kind="CARD" />
+                <div>
+                  <p className="text-sm font-bold text-ink">Request your Debit / Virtual Card</p>
+                  <p className="mt-0.5 text-xs text-muted">Apply online and manage spending limits &amp; Green PIN.</p>
+                  <Link href="/customer/cards-services" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline">
+                    Open Cards <ArrowForwardRounded sx={{ fontSize: 14 }} />
+                  </Link>
+                </div>
               </div>
-            </div>
-          ) : null}
+            </Card>
+          )}
 
           <Card>
             <CardHeader title="Upcoming commitments" subtitle="EMIs, maturities & standing instructions" />
             <CardBody className="space-y-3">
               {data.loans.slice(0, 2).map((l) => (
-                <div key={l.id} className="flex items-center justify-between rounded-lg bg-surface2/50 p-3 text-xs">
+                <div key={l.id} className="flex items-center justify-between rounded-xl bg-surface2/55 p-3 text-xs">
                   <div>
                     <p className="font-semibold text-ink">{l.productName} EMI</p>
                     <p className="text-muted">Due {formatShortDate(l.nextDueDate)}</p>
                   </div>
-                  <span className="font-mono font-semibold text-ink tabular">{formatINR(l.emiPaise)}</span>
+                  <span className="font-mono font-bold text-ink tabular">{formatINR(l.emiPaise)}</span>
                 </div>
               ))}
               {data.standingInstructions.slice(0, 2).map((si) => (
-                <div key={si.id} className="flex items-center justify-between rounded-lg bg-surface2/50 p-3 text-xs">
+                <div key={si.id} className="flex items-center justify-between rounded-xl bg-surface2/55 p-3 text-xs">
                   <div>
                     <p className="font-semibold text-ink">{si.toLabel}</p>
                     <p className="text-muted">
                       {si.frequency} · Next {formatShortDate(si.nextRunDate)}
                     </p>
                   </div>
-                  <span className="font-mono font-semibold text-ink tabular">{formatINR(si.amountPaise)}</span>
+                  <span className="font-mono font-bold text-ink tabular">{formatINR(si.amountPaise)}</span>
                 </div>
               ))}
               {data.deposits.slice(0, 1).map((d) => (
-                <div key={d.id} className="flex items-center justify-between rounded-lg bg-surface2/50 p-3 text-xs">
+                <div key={d.id} className="flex items-center justify-between rounded-xl bg-surface2/55 p-3 text-xs">
                   <div>
                     <p className="font-semibold text-ink">{d.type} Maturity ({d.certificateNo})</p>
                     <p className="text-muted">Matures {formatShortDate(d.maturityDate)}</p>
                   </div>
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular">
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular">
                     {formatINR(d.maturityAmountPaise)}
                   </span>
                 </div>
               ))}
+              {data.loans.length === 0 && data.standingInstructions.length === 0 && data.deposits.length === 0 ? (
+                <p className="py-3 text-center text-xs text-muted">No upcoming EMIs or maturities.</p>
+              ) : null}
             </CardBody>
           </Card>
 
@@ -251,8 +315,10 @@ export function CustomerOverview() {
             <div className="divide-y divide-line">
               {data.notifications.slice(0, 4).map((n) => (
                 <div key={n.id} className="px-5 py-3">
-                  <div className="flex items-start gap-2">
-                    <Bell className={`mt-0.5 size-3.5 shrink-0 ${n.read ? "text-muted" : "text-brand"}`} />
+                  <div className="flex items-start gap-2.5">
+                    <NotificationsActiveRounded
+                      sx={{ fontSize: 16, mt: 0.25, color: n.read ? "var(--muted)" : "var(--brand)" }}
+                    />
                     <div className="min-w-0">
                       <p className={`text-xs ${n.read ? "font-medium text-muted" : "font-semibold text-ink"}`}>{n.title}</p>
                       <p className="mt-0.5 text-[11px] text-muted">{n.body}</p>
@@ -268,7 +334,7 @@ export function CustomerOverview() {
 
           <Card>
             <CardBody className="flex items-start gap-3 text-xs text-muted">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand" />
+              <SecurityRounded sx={{ fontSize: 18, color: "var(--accent)", mt: 0.2 }} />
               <p>
                 Sandbox notice: UPI, NEFT, RTGS, IMPS, FASTag, and SMS/Email notifications are simulated adapters with no live NPCI or RBI connectivity.
               </p>

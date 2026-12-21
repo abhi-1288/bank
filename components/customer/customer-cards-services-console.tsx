@@ -1,17 +1,24 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CreditCard, KeyRound, Lock, ShieldBan } from "lucide-react";
+import Tabs from "@mui/material/Tabs";
+import Tab from "@mui/material/Tab";
+import CreditCardRounded from "@mui/icons-material/CreditCardRounded";
+import KeyRounded from "@mui/icons-material/KeyRounded";
+import LockRounded from "@mui/icons-material/LockRounded";
+import BlockRounded from "@mui/icons-material/BlockRounded";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/feedback";
+import { BankCard, ChequePreview, DemandDraftPreview } from "@/components/banking/visual-assets";
 import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatDateTime, formatINR } from "@/lib/format";
-import type { BankAccount, CardRecord, ChequeBookRecord, DemandDraftRecord } from "@/lib/bank-engine/types";
+import type { BankAccount, BankTenant, CardRecord, ChequeBookRecord, DemandDraftRecord } from "@/lib/bank-engine/types";
 
 interface CardsServicesSnapshot {
+  tenant?: BankTenant | null;
   accounts: BankAccount[];
   cards: CardRecord[];
   chequeBooks: ChequeBookRecord[];
@@ -52,25 +59,17 @@ export function CustomerCardsServicesConsole() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-surface2 p-1 w-fit">
-        {(
-          [
-            ["CARDS", "Cards & Green PIN"],
-            ["CHEQUES", "Cheque Books"],
-            ["DRAFTS", "Demand Drafts & Pay Orders"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setTab(k)}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-              tab === k ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="panel w-fit px-2">
+        <Tabs
+          value={tab}
+          onChange={(_, val) => setTab(val)}
+          textColor="primary"
+          indicatorColor="primary"
+        >
+          <Tab value="CARDS" label="Cards & Green PIN" />
+          <Tab value="CHEQUES" label="Cheque Books" />
+          <Tab value="DRAFTS" label="Demand Drafts & Pay Orders" />
+        </Tabs>
       </div>
 
       {tab === "CARDS" ? (
@@ -106,7 +105,7 @@ export function CustomerCardsServicesConsole() {
                   )
                 }
               >
-                <CreditCard className="size-4" /> Request Card
+                <CreditCardRounded sx={{ fontSize: 17 }} /> Request Card
               </Button>
             </CardBody>
           </Card>
@@ -115,17 +114,16 @@ export function CustomerCardsServicesConsole() {
             {data.cards.map((card) => (
               <Card key={card.id}>
                 <CardBody className="space-y-4">
-                  <div className="rounded-xl bg-gradient-to-br from-[#0f3d6e] to-[#0b2545] p-5 text-white">
-                    <div className="flex items-center justify-between text-xs opacity-80">
-                      <span>{card.type} CARD</span>
-                      <span className="font-semibold">{card.network}</span>
-                    </div>
-                    <p className="mt-5 font-mono text-lg tracking-widest">{card.maskedNumber}</p>
-                    <div className="mt-4 flex items-center justify-between text-xs">
-                      <span className="uppercase">{card.holderName}</span>
-                      <span className="font-mono">{card.expiry}</span>
-                    </div>
-                  </div>
+                  <BankCard
+                    bankName={data.tenant?.displayName ?? "BANK APP"}
+                    type={card.type}
+                    network={card.network}
+                    maskedNumber={card.maskedNumber}
+                    holderName={card.holderName}
+                    expiry={card.expiry}
+                    status={card.status}
+                    dailyLimitPaise={card.dailyLimitPaise}
+                  />
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <StatusBadge status={card.status} />
@@ -193,7 +191,7 @@ export function CustomerCardsServicesConsole() {
                         )
                       }
                     >
-                      <Lock className="size-3.5" /> {card.status === "LOCKED" ? "Unlock" : "Lock"}
+                      <LockRounded sx={{ fontSize: 15 }} /> {card.status === "LOCKED" ? "Unlock" : "Lock"}
                     </Button>
                     <Button
                       size="sm"
@@ -202,14 +200,14 @@ export function CustomerCardsServicesConsole() {
                         mutate("customer.updateCard", { cardId: card.id, status: "BLOCKED" }, "Card permanently blocked")
                       }
                     >
-                      <ShieldBan className="size-3.5" /> Block
+                      <BlockRounded sx={{ fontSize: 15 }} /> Block
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => mutate("customer.updateCard", { cardId: card.id, greenPin: true }, "Green PIN Sandbox OTP logged")}
                     >
-                      <KeyRound className="size-3.5" /> Green PIN
+                      <KeyRounded sx={{ fontSize: 15 }} /> Green PIN
                     </Button>
                   </div>
                   {card.greenPinRequestedAt ? (
@@ -240,6 +238,21 @@ export function CustomerCardsServicesConsole() {
               </Button>
             }
           />
+          <div className="p-5 border-b border-line">
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">
+              Sample Cheque Leaf Preview
+            </p>
+            <ChequePreview
+              bankName={data.tenant?.displayName ?? "BANK APP"}
+              branchName="Home Branch"
+              ifsc={data.accounts[0]?.ifsc ?? "BANK0000001"}
+              accountNumber={data.accounts[0]?.accountNumber ?? "0010100000001"}
+              holderName={data.cards[0]?.holderName ?? "Account Holder"}
+              payee="Payee Name"
+              amountRupees={25000}
+              chequeNo={String(data.chequeBooks[0]?.startSerial ?? 100001)}
+            />
+          </div>
           <div className="divide-y divide-line">
             {data.chequeBooks.map((cb) => (
               <div key={cb.id} className="space-y-3 p-5">
@@ -313,24 +326,31 @@ export function CustomerCardsServicesConsole() {
 
           <Card className="lg:col-span-2">
             <CardHeader title="Issued & requested drafts" subtitle={`${data.demandDrafts.length} instrument(s)`} />
-            <div className="divide-y divide-line">
+            <div className="space-y-4 p-5">
               {data.demandDrafts.map((dd) => (
-                <div key={dd.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                  <div>
-                    <p className="font-mono text-xs font-semibold text-brand">{dd.draftNo}</p>
-                    <p className="text-sm font-semibold text-ink">{dd.beneficiaryName}</p>
-                    <p className="text-xs text-muted">
-                      {dd.draftType} · Payable at {dd.payableLocation} · Fee {formatINR(dd.chargesPaise + dd.taxPaise)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-mono text-sm font-bold text-ink tabular">{formatINR(dd.amountPaise)}</p>
-                    <StatusBadge status={dd.status} />
-                  </div>
-                </div>
+                <DemandDraftPreview
+                  key={dd.id}
+                  bankName={data.tenant?.displayName ?? "BANK APP"}
+                  draftType={dd.draftType}
+                  draftNo={dd.draftNo}
+                  beneficiaryName={dd.beneficiaryName}
+                  amountPaise={dd.amountPaise}
+                  payableLocation={dd.payableLocation}
+                  status={dd.status}
+                  createdAt={dd.createdAt}
+                />
               ))}
               {data.demandDrafts.length === 0 ? (
-                <p className="px-5 py-8 text-center text-sm text-muted">No demand drafts requested yet.</p>
+                <DemandDraftPreview
+                  bankName={data.tenant?.displayName ?? "BANK APP"}
+                  draftType={ddType}
+                  draftNo="SAMPLE-0001"
+                  beneficiaryName={ddBeneficiary || "Beneficiary Name"}
+                  amountPaise={Math.max(100, Number(ddAmount || 0)) * 100}
+                  payableLocation={ddLocation || "Mumbai"}
+                  status="PREVIEW"
+                  createdAt={new Date().toISOString()}
+                />
               ) : null}
             </div>
           </Card>

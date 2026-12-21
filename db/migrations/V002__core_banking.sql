@@ -3,7 +3,7 @@
 -- Companion SQL schema to the server-side modular monolith banking engine.
 
 CREATE TABLE IF NOT EXISTS account_number_configs (
-  tenant_id            uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id            uuid PRIMARY KEY REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   version              integer NOT NULL DEFAULT 1,
   branch_prefix_digits smallint NOT NULL DEFAULT 3 CHECK (branch_prefix_digits BETWEEN 2 AND 5),
   product_code_digits  smallint NOT NULL DEFAULT 2 CHECK (product_code_digits BETWEEN 2 AND 4),
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS account_number_configs (
 
 CREATE TABLE IF NOT EXISTS banking_products (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id           uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id           uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   code                varchar(32) NOT NULL,
   product_type_code   varchar(8) NOT NULL,
   name                text NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS banking_products (
 );
 
 CREATE TABLE IF NOT EXISTS account_sequences (
-  tenant_id      uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id      uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   branch_prefix  varchar(8) NOT NULL,
   product_code   varchar(8) NOT NULL,
   last_value     bigint NOT NULL DEFAULT 0,
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS account_sequences (
 
 CREATE TABLE IF NOT EXISTS bank_accounts (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id            uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id            uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id          uuid NOT NULL,
   home_branch_id       uuid NOT NULL,
   opening_branch_id    uuid NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS bank_accounts (
 
 CREATE TABLE IF NOT EXISTS ledger_accounts (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id     uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id     uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   code          varchar(16) NOT NULL,
   name          text NOT NULL,
   type          varchar(16) NOT NULL CHECK (type IN ('ASSET', 'LIABILITY', 'INCOME', 'EXPENSE', 'EQUITY')),
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS ledger_accounts (
 
 CREATE TABLE IF NOT EXISTS journal_entries (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id       uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id       uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   branch_id       uuid,
   reference       varchar(48) NOT NULL,
   idempotency_key varchar(128) NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS journal_entries (
 
 CREATE TABLE IF NOT EXISTS journal_lines (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id           uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id           uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   journal_id          uuid NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
   ledger_account_code varchar(16) NOT NULL,
   account_number      varchar(32),
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS journal_lines (
 
 CREATE TABLE IF NOT EXISTS deposits (
   id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id                   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id                   uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id                 uuid NOT NULL,
   account_id                  uuid NOT NULL REFERENCES bank_accounts(id),
   type                        varchar(4) NOT NULL CHECK (type IN ('FD', 'RD')),
@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS deposits (
 
 CREATE TABLE IF NOT EXISTS loans (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id            uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id            uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id          uuid NOT NULL,
   linked_account_id    uuid NOT NULL REFERENCES bank_accounts(id),
   loan_no              varchar(48) NOT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS loans (
 
 CREATE TABLE IF NOT EXISTS cards (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id             uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id             uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id           uuid NOT NULL,
   account_id            uuid NOT NULL REFERENCES bank_accounts(id),
   type                  varchar(16) NOT NULL,
@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS cards (
 
 CREATE TABLE IF NOT EXISTS cheque_books (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id       uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id       uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id     uuid NOT NULL,
   account_id      uuid NOT NULL REFERENCES bank_accounts(id),
   branch_id       uuid NOT NULL,
@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS cheque_books (
 
 CREATE TABLE IF NOT EXISTS demand_drafts (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id        uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id        uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id      uuid NOT NULL,
   account_id       uuid NOT NULL REFERENCES bank_accounts(id),
   draft_type       varchar(16) NOT NULL,
@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS demand_drafts (
 
 CREATE TABLE IF NOT EXISTS beneficiaries (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id           uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id           uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id         uuid NOT NULL,
   name                text NOT NULL,
   account_number      varchar(32) NOT NULL,
@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS beneficiaries (
 
 CREATE TABLE IF NOT EXISTS upi_profiles (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id         uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id         uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id       uuid NOT NULL,
   upi_id            varchar(96) NOT NULL,
   linked_account_id uuid NOT NULL REFERENCES bank_accounts(id),
@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS upi_profiles (
 
 CREATE TABLE IF NOT EXISTS fastag_wallets (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id         uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id         uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id       uuid NOT NULL,
   linked_account_id uuid NOT NULL REFERENCES bank_accounts(id),
   tag_id            varchar(64) NOT NULL,
@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS fastag_wallets (
 
 CREATE TABLE IF NOT EXISTS approval_requests (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id       uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id       uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   branch_id       uuid,
   action_type     varchar(48) NOT NULL,
   title           text NOT NULL,
@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS approval_requests (
 
 CREATE TABLE IF NOT EXISTS cash_tills (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id             uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id             uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   branch_id             uuid NOT NULL,
   teller_name           text NOT NULL,
   opening_balance_paise bigint NOT NULL DEFAULT 0,
@@ -255,7 +255,7 @@ CREATE TABLE IF NOT EXISTS cash_tills (
 
 CREATE TABLE IF NOT EXISTS disputes (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id       uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id       uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   customer_id     uuid,
   branch_id       uuid,
   case_ref        varchar(48) NOT NULL,
@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS disputes (
 
 CREATE TABLE IF NOT EXISTS notifications (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id  uuid REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id  uuid REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   user_id    text NOT NULL,
   channel    varchar(24) NOT NULL,
   title      text NOT NULL,
@@ -281,7 +281,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE TABLE IF NOT EXISTS circulars (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id    uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id    uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   code         varchar(48) NOT NULL,
   title        text NOT NULL,
   category     varchar(24) NOT NULL,
@@ -290,7 +290,7 @@ CREATE TABLE IF NOT EXISTS circulars (
 
 CREATE TABLE IF NOT EXISTS fraud_alerts (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id   uuid NOT NULL REFERENCES platform.tenants(tenant_id) ON DELETE CASCADE,
   severity    varchar(16) NOT NULL CHECK (severity IN ('LOW', 'MEDIUM', 'HIGH')),
   rule        varchar(64) NOT NULL,
   summary     text NOT NULL,
@@ -314,7 +314,7 @@ BEGIN
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
     EXECUTE format(
-      'CREATE POLICY tenant_isolation ON %I USING (tenant_id::text = current_setting(''app.current_tenant_id'', true))',
+      'CREATE POLICY tenant_isolation ON %I USING (tenant_id::text = current_setting(''app.tenant_id'', true))',
       tbl
     );
   END LOOP;

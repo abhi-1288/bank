@@ -2,44 +2,51 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f4f6fa;
+  --background: #f2f5fa;
   --surface: #ffffff;
-  --surface-2: #edf1f7;
+  --surface-2: #e9eff7;
   --ink: #0f172a;
-  --muted: #526075;
-  --line: #dbe2ed;
-  --brand: #0f3d6e;
-  --brand-strong: #092a4e;
-  --accent: #059669;
-  --success: #15803d;
-  --warning: #b45309;
-  --danger: #b91c1c;
+  --muted: #4b5a70;
+  --line: #dce4f0;
+  --brand: #0b2545;
+  --brand-royal: #134e9b;
+  --brand-strong: #071a33;
+  --brand-hover: #134e9b;
+  --accent: #0d9488;
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
 }
 
 .dark {
-  --background: #0b1120;
-  --surface: #111827;
-  --surface-2: #1a2438;
+  --background: #08111f;
+  --surface: #0f1b2e;
+  --surface-2: #16253e;
   --ink: #f1f5f9;
   --muted: #94a3b8;
-  --line: #24324b;
-  --brand: #60a5fa;
+  --line: #1f304b;
+  --brand: #3b82f6;
+  --brand-royal: #60a5fa;
   --brand-strong: #93c5fd;
-  --accent: #34d399;
-  --success: #4ade80;
+  --brand-hover: #2563eb;
+  --accent: #2dd4bf;
+  --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-canvas: var(--background);
   --color-surface: var(--surface);
   --color-surface2: var(--surface-2);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-brand: var(--brand);
+  --color-brandroyal: var(--brand-royal);
   --color-brandstrong: var(--brand-strong);
+  --color-brand-hover: var(--brand-hover);
   --color-accent: var(--accent);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -65,7 +72,7 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  background: color-mix(in srgb, var(--brand-royal) 22%, transparent);
 }
 
 :focus-visible {
@@ -95,7 +102,43 @@ body {
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(11, 37, 69, 0.04), 0 6px 18px rgba(11, 37, 69, 0.03);
+}
+
+.dark .panel {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.hero-banking {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(13, 148, 136, 0.32) 0%, transparent 45%),
+    radial-gradient(circle at 12% 85%, rgba(59, 130, 246, 0.28) 0%, transparent 50%),
+    linear-gradient(135deg, #0b2545 0%, #10386c 52%, #0d4b6e 100%);
+}
+
+.bank-mesh-bg {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(19, 78, 155, 0.07) 0%, transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(13, 148, 136, 0.07) 0%, transparent 40%);
+}
+
+.dark .bank-mesh-bg {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.12) 0%, transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(45, 212, 191, 0.1) 0%, transparent 40%);
+}
+
+.cheque-paper {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(19, 78, 155, 0.03) 0px,
+      rgba(19, 78, 155, 0.03) 8px,
+      transparent 8px,
+      transparent 16px
+    ),
+    linear-gradient(180deg, #f8fbff 0%, #eef4fc 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

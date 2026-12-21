@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/feedback";
+import { FdCertificatePreview } from "@/components/banking/visual-assets";
 import { useSandboxData } from "@/components/banking/portal-data-hook";
 import {
   calculateFdMaturityPaise,
@@ -188,6 +189,22 @@ export function CustomerDepositsLoansConsole() {
 
           <Card>
             <CardHeader title="Your deposit certificates" subtitle={`${data.deposits.length} FD/RD account(s)`} />
+            {data.deposits.length > 0 ? (
+              <div className="grid gap-4 border-b border-line p-5 sm:grid-cols-2">
+                {data.deposits.map((d) => (
+                  <FdCertificatePreview
+                    key={d.id}
+                    certificateNo={d.certificateNo}
+                    type={d.type}
+                    principalPaise={d.principalOrInstallmentPaise}
+                    maturityAmountPaise={d.maturityAmountPaise}
+                    interestRateBps={d.interestRateBps}
+                    tenureMonths={d.tenureMonths}
+                    maturityDate={d.maturityDate}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-line text-[11px] font-semibold uppercase tracking-wide text-muted">

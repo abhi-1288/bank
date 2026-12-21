@@ -3,11 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Eye, EyeOff, Hash, KeyRound, LockKeyhole, Mail } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/input";
-import { Alert } from "@/components/ui/feedback";
-import { cn } from "@/lib/utils";
+import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
+import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
+import InputAdornment from "@mui/material/InputAdornment";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import AccountBalanceRounded from "@mui/icons-material/AccountBalanceRounded";
+import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
+import DomainRounded from "@mui/icons-material/DomainRounded";
+import KeyRounded from "@mui/icons-material/KeyRounded";
+import LockRounded from "@mui/icons-material/LockRounded";
+import PersonRounded from "@mui/icons-material/PersonRounded";
+import TagRounded from "@mui/icons-material/TagRounded";
+import VisibilityOffRounded from "@mui/icons-material/VisibilityOffRounded";
+import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
 
 const STAFF_PORTALS = [
   { value: "BANK_ADMIN", label: "Bank Admin / Owner" },
@@ -138,169 +150,225 @@ export function LoginForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {error ? (
-        <Alert tone="danger" title="Sign in failed">
-          {error}
+        <Alert severity="error" variant="outlined" sx={{ borderRadius: 2.5 }}>
+          <AlertTitle sx={{ fontWeight: 700, fontSize: 13 }}>Sign in failed</AlertTitle>
+          <span className="text-xs">{error}</span>
         </Alert>
       ) : null}
 
       {audience === "staff" ? (
-        <Field label="Portal" htmlFor="portal">
-          <Select id="portal" value={portal} onChange={(event) => setPortal(event.target.value)}>
-            {STAFF_PORTALS.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <TextField
+          select
+          fullWidth
+          id="portal"
+          label="Portal"
+          value={portal}
+          onChange={(event) => setPortal(event.target.value)}
+        >
+          {STAFF_PORTALS.map((item) => (
+            <MenuItem key={item.value} value={item.value}>
+              {item.label}
+            </MenuItem>
+          ))}
+        </TextField>
       ) : null}
 
       {needsBank ? (
         <>
-          <Field
+          <TextField
+            fullWidth
+            required
+            id="bankCode"
             label="Bank Code"
-            htmlFor="bankCode"
-            hint={
+            value={bankCode}
+            onChange={(event) =>
+              setBankCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))
+            }
+            placeholder="e.g. APEX"
+            autoComplete="organization"
+            helperText={
               branchLookupState === "loading"
                 ? "Looking up bank branches…"
                 : branchLookupState === "found" && bankName
                   ? `Bank found: ${bankName}`
                   : branchLookupState === "not_found"
-                    ? "No bank found with this code yet. Create one via Sign up."
-                    : "Enter the bank code chosen during Bank Setup (e.g. APEX)."
+                    ? "No bank found with this code yet. Create one via Register a new bank."
+                    : "Enter the bank code chosen during Bank Setup."
             }
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <AccountBalanceRounded fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+                endAdornment:
+                  branchLookupState === "loading" ? (
+                    <InputAdornment position="end">
+                      <CircularProgress size={16} />
+                    </InputAdornment>
+                  ) : null,
+                sx: { fontFamily: "var(--font-jetbrains-mono)", textTransform: "uppercase" },
+              },
+            }}
+          />
+
+          <TextField
+            select
+            fullWidth
+            id="branchId"
+            label="Branch Name"
+            value={branchId}
+            onChange={(event) => setBranchId(event.target.value)}
+            disabled={branches.length === 0}
+            required={branches.length > 0}
+            helperText={
+              branches.length === 0 ? "Enter a valid bank code to load branch options." : undefined
+            }
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <DomainRounded fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+              },
+            }}
           >
-            <div className="relative">
-              <Building2 className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-              <Input
-                id="bankCode"
-                value={bankCode}
-                onChange={(event) => setBankCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))}
-                placeholder="Enter your bank code"
-                className="pl-10 font-mono uppercase"
-                autoComplete="organization"
-                required
-              />
-            </div>
-          </Field>
+            {branches.length === 0 ? (
+              <MenuItem value="">No branches loaded</MenuItem>
+            ) : (
+              branches.map((b) => (
+                <MenuItem key={b.id} value={b.id}>
+                  {b.name} ({b.branchCode}) — {b.city}
+                </MenuItem>
+              ))
+            )}
+          </TextField>
 
-          <Field label="Branch Name" htmlFor="branchId">
-            <Select
-              id="branchId"
-              value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
-              disabled={branches.length === 0}
-              required={branches.length > 0}
-            >
-              {branches.length === 0 ? (
-                <option value="">
-                  {branchLookupState === "loading" ? "Loading branches…" : "Enter a valid bank code first"}
-                </option>
-              ) : (
-                branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.branchCode}) — {b.city}
-                  </option>
-                ))
-              )}
-            </Select>
-          </Field>
-
-          <Field label="Bank Secret Code" htmlFor="bankSecretCode" hint="Private bank-only code set by the Bank Owner.">
-            <div className="relative">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-              <Input
-                id="bankSecretCode"
-                type={showSecret ? "text" : "password"}
-                value={bankSecretCode}
-                onChange={(event) => setBankSecretCode(event.target.value)}
-                placeholder="Enter bank secret code"
-                className="pl-10 pr-10 font-mono"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowSecret((s) => !s)}
-                className="absolute right-3 top-3 text-muted hover:text-ink"
-                aria-label={showSecret ? "Hide bank secret code" : "Show bank secret code"}
-              >
-                {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
-            </div>
-          </Field>
+          <TextField
+            fullWidth
+            required
+            id="bankSecretCode"
+            label="Bank Secret Code"
+            type={showSecret ? "text" : "password"}
+            value={bankSecretCode}
+            onChange={(event) => setBankSecretCode(event.target.value)}
+            placeholder="Enter bank secret code"
+            helperText="Private bank-only code set by the Bank Owner."
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <KeyRounded fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      onClick={() => setShowSecret((s) => !s)}
+                      aria-label={showSecret ? "Hide bank secret code" : "Show bank secret code"}
+                    >
+                      {showSecret ? <VisibilityOffRounded fontSize="small" /> : <VisibilityRounded fontSize="small" />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+                sx: { fontFamily: "var(--font-jetbrains-mono)" },
+              },
+            }}
+          />
         </>
       ) : null}
 
       {isCustomer ? (
-        <Field
+        <TextField
+          fullWidth
+          required
+          id="accountNumber"
           label="Account Number"
-          htmlFor="accountNumber"
-          hint="Your first / primary account number issued by your branch."
-        >
-          <div className="relative">
-            <Hash className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-            <Input
-              id="accountNumber"
-              type="text"
-              className="pl-10 font-mono"
-              value={accountNumber}
-              onChange={(event) => setAccountNumber(event.target.value.replace(/\s+/g, ""))}
-              placeholder="e.g. 0010100000001"
-              autoComplete="username"
-              required
-            />
-          </div>
-        </Field>
+          value={accountNumber}
+          onChange={(event) => setAccountNumber(event.target.value.replace(/\s+/g, ""))}
+          placeholder="e.g. 0010100000001"
+          autoComplete="username"
+          helperText="Your first / primary account number issued by your branch."
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <TagRounded fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+              sx: { fontFamily: "var(--font-jetbrains-mono)" },
+            },
+          }}
+        />
       ) : (
-        <Field label="Email or Mobile Number" htmlFor="identifier">
-          <div className="relative">
-            <Mail className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-            <Input
-              id="identifier"
-              type="text"
-              className="pl-10"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-              placeholder="name@example.com or 9876543210"
-              autoComplete="username"
-              required
-            />
-          </div>
-        </Field>
+        <TextField
+          fullWidth
+          required
+          id="identifier"
+          label="Email or Mobile Number"
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          placeholder="name@example.com or 9876543210"
+          autoComplete="username"
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <PersonRounded fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
       )}
 
-      <Field
+      <TextField
+        fullWidth
+        required
+        id="password"
         label="Password"
-        htmlFor="password"
-        hint={isCustomer ? "Password set by your branch employee during onboarding." : undefined}
-      >
-        <div className="relative">
-          <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-          <Input
-            id="password"
-            type={showPassword ? "text" : "password"}
-            className="pl-10 pr-10"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder={isCustomer ? "Enter your account password" : "Enter your password"}
-            autoComplete="current-password"
-            minLength={8}
-            required
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((s) => !s)}
-            className="absolute right-3 top-3 text-muted hover:text-ink"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
-      </Field>
+        type={showPassword ? "text" : "password"}
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+        placeholder={isCustomer ? "Enter your account password" : "Enter your password"}
+        autoComplete="current-password"
+        helperText={isCustomer ? "Password set by your branch employee during onboarding." : undefined}
+        slotProps={{
+          htmlInput: { minLength: 8 },
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <LockRounded fontSize="small" color="action" />
+              </InputAdornment>
+            ),
+            endAdornment: (
+              <InputAdornment position="end">
+                <IconButton
+                  size="small"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <VisibilityOffRounded fontSize="small" /> : <VisibilityRounded fontSize="small" />}
+                </IconButton>
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
 
-      <Button type="submit" size="lg" className={cn("w-full")} disabled={loading}>
+      <Button
+        type="submit"
+        variant="contained"
+        size="large"
+        fullWidth
+        disabled={loading}
+        endIcon={loading ? <CircularProgress size={16} color="inherit" /> : <ArrowForwardRounded />}
+        sx={{ py: 1.4, fontSize: 14 }}
+      >
         {loading ? "Signing in…" : "Sign in"}
-        {!loading ? <ArrowRight className="size-4" aria-hidden /> : null}
       </Button>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-muted">

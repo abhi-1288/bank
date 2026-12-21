@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/feedback";
+import { FastagCardPreview } from "@/components/banking/visual-assets";
 import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatDateTime, formatINR, formatShortDate } from "@/lib/format";
 import type {
@@ -378,10 +379,14 @@ export function CustomerPaymentsConsole() {
               />
               <CardBody className="grid gap-6 lg:grid-cols-2">
                 <div className="space-y-4">
-                  <div>
-                    <p className="text-xs text-muted">FASTag Wallet Balance</p>
-                    <p className="font-mono text-2xl font-bold text-ink tabular">{formatINR(tag.balancePaise)}</p>
-                  </div>
+                  <FastagCardPreview
+                    tagId={tag.tagId}
+                    vehicleNumber={tag.vehicleNumber}
+                    vehicleClass={tag.vehicleClass}
+                    balancePaise={tag.balancePaise}
+                    status={tag.status}
+                    autoRecharge={tag.autoRecharge}
+                  />
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
                       type="number"

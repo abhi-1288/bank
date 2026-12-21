@@ -1,9 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { CheckCircle2, Info, X, XCircle } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
+import { ThemeProvider } from "@mui/material/styles";
+import MuiAlert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
+import IconButton from "@mui/material/IconButton";
+import CloseRounded from "@mui/icons-material/CloseRounded";
+import { buildBankMuiTheme } from "@/components/providers/mui-theme";
 import { TRANSLATIONS, type Dictionary, type Locale } from "@/lib/i18n/translations";
-import { cn } from "@/lib/utils";
 
 type Theme = "light" | "dark";
 type ToastTone = "success" | "error" | "info";
@@ -71,64 +76,60 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   const notify = useCallback((tone: ToastTone, title: string, message?: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev.slice(-4), { id, tone, title, message }]);
+    setToasts((prev) => [...prev.slice(-3), { id, tone, title, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 4500);
   }, []);
 
+  const muiTheme = useMemo(() => buildBankMuiTheme(theme), [theme]);
+
   return (
-    <AppContext.Provider
-      value={{
-        theme,
-        toggleTheme,
-        locale,
-        setLocale,
-        t: TRANSLATIONS[locale],
-        notify,
-      }}
-    >
-      {children}
-      <div
-        className="no-print pointer-events-none fixed bottom-20 right-4 z-[60] flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
-        aria-live="polite"
-      >
-        {toasts.map((toast) => {
-          const Icon =
-            toast.tone === "success" ? CheckCircle2 : toast.tone === "error" ? XCircle : Info;
-          const toneClass =
-            toast.tone === "success"
-              ? "border-success/30 text-success"
-              : toast.tone === "error"
-                ? "border-danger/30 text-danger"
-                : "border-brand/30 text-brand";
-          return (
-            <div
-              key={toast.id}
-              className={cn(
-                "pointer-events-auto flex items-start gap-3 rounded-xl border bg-surface p-3.5 shadow-lg",
-                toneClass,
-              )}
-              role="status"
-            >
-              <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink">{toast.title}</p>
-                {toast.message ? <p className="mt-0.5 text-xs text-muted">{toast.message}</p> : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => dismissToast(toast.id)}
-                className="rounded-md p-1 text-muted hover:bg-surface2 hover:text-ink"
-                aria-label="Dismiss notification"
+    <AppRouterCacheProvider options={{ key: "mui" }}>
+      <ThemeProvider theme={muiTheme}>
+        <AppContext.Provider
+          value={{
+            theme,
+            toggleTheme,
+            locale,
+            setLocale,
+            t: TRANSLATIONS[locale],
+            notify,
+          }}
+        >
+          {children}
+          <div
+            className="no-print pointer-events-none fixed bottom-20 right-4 z-[1400] flex w-full max-w-sm flex-col gap-2 sm:bottom-5"
+            aria-live="polite"
+          >
+            {toasts.map((toast) => (
+              <MuiAlert
+                key={toast.id}
+                severity={toast.tone}
+                variant="filled"
+                elevation={6}
+                className="pointer-events-auto rounded-xl"
+                action={
+                  <IconButton
+                    size="small"
+                    color="inherit"
+                    onClick={() => dismissToast(toast.id)}
+                    aria-label="Dismiss notification"
+                  >
+                    <CloseRounded fontSize="small" />
+                  </IconButton>
+                }
               >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </AppContext.Provider>
+                <AlertTitle sx={{ fontWeight: 700, fontSize: 13, mb: toast.message ? 0.25 : 0 }}>
+                  {toast.title}
+                </AlertTitle>
+                {toast.message ? <span className="text-xs opacity-95">{toast.message}</span> : null}
+              </MuiAlert>
+            ))}
+          </div>
+        </AppContext.Provider>
+      </ThemeProvider>
+    </AppRouterCacheProvider>
   );
 }
 
