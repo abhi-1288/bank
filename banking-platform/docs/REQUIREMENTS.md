@@ -12,6 +12,7 @@ This document defines the production-grade functional and non-functional require
 ### 2.2 Applications (CONFIRMED REQUIREMENT)
 | App | Primary users | Core purpose |
 |---|---|---|
+| Bank Admin Portal | Bank owner/bank administrators | Bank setup, products, branding, numbering, configuration |
 | Head Office Portal | Bank HO admins/managers/risk/compliance/audit | Bank-wide config, oversight, reporting |
 | Branch Portal | Branch staff/tellers/ops/managers | Customer servicing and branch operations |
 | Customer Banking Portal | Retail (and later corporate) customers | Mobile-first digital banking |
@@ -149,7 +150,7 @@ This document defines the production-grade functional and non-functional require
 | MR-017 | Rate-limit and anti-abuse policy per channel | Security | PROPOSED DESIGN |
 | MR-018 | Statement generation/storage integrity (hash/signature) | Customer trust/audit | PROPOSED DESIGN |
 
-## 6. Ambiguities resolved explicitly (planning assumptions)
+## 6. Documented assumptions
 
 | Ambiguity | Resolution | Label |
 |---|---|---|
@@ -164,8 +165,8 @@ This document defines the production-grade functional and non-functional require
 | "Platform admin no access to tenant financial info" | Default deny; break-glass requires tenant-approved ticket, time-bound role, MFA, full audit | PROPOSED DESIGN |
 | "Multi-bank shared infra" | Logical isolation mandatory; physical isolation optional per tier | PROPOSED DESIGN |
 
-## 7. Acceptance criteria for planning phase
+## 7. Acceptance criteria for the requirements baseline
 - All required docs exist and are non-empty.
 - Cross-doc consistency for tenancy, money types, ledger immutability, RBAC, workflows, and account numbering.
 - Open decisions/external dependencies/risk register included.
-- No code/DB/migration/deployment artifacts created.
+- Phase 1 implementation exists; remaining requirements are tracked in the backlog.

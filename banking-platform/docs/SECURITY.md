@@ -29,7 +29,7 @@
 - Privileged action re-authentication.
 
 ### 3.2 Proposed design
-- **IdP model (`OPEN DECISION` O-003):** Spring Authorization Server or approved managed IdP (Keycloak/etc.) with OIDC.
+- **IdP model (`OPEN DECISION` O-003):** Auth.js/custom OIDC service or approved managed IdP (Keycloak/etc.) with OIDC.
 - **Realms/clients:** platform-admin, staff (HO/branch), customer. Separate clients, scopes, policies.
 - **Passwords:** Argon2id (memory-hard params tuned per environment), breach-password check, password rotation/reset flows, no plaintext storage/logging.
 - **MFA:** TOTP and/or SMS/Email OTP (with DLT/abuse controls) and/or push; recovery codes; mandatory for staff/admin; risk-based/mandatory for sensitive customer actions (`PROPOSED DESIGN`).

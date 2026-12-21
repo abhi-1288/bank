@@ -5,7 +5,7 @@
 - Money uses `NUMERIC` (never float). Account numbers use `VARCHAR`.
 - Posted financial records are immutable; corrections via reversals.
 - Strict tenant isolation. RLS where appropriate.
-- Flyway-managed migrations. Provider-portable SQL where practical.
+- Migrations managed by `scripts/migrate.mjs` (`db/migrations/V*.sql`). Provider-portable SQL where practical.
 
 ## 2. Tenancy model
 

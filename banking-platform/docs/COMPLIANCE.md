@@ -11,7 +11,7 @@ Plan for applicable requirements covering RBI directions/regulations, KYC/AML, N
 - **Platform responsibility:** configurable controls, audit evidence, security, data handling, reporting data support.
 - **Compliance-by-design:** controls embedded in workflows, ledger, RBAC, audit, retention.
 
-## 4. Control mapping (planning)
+## 4. Control mapping (current workstream)
 
 | Area | Applicable regime (examples) | Platform controls | Evidence | Status |
 |---|---|---|---|---|

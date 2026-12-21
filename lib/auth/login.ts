@@ -1,8 +1,8 @@
-import "server-only";
 import { query, queryOne, withTenant } from "@/lib/db/pool";
 import { getTenantByCode } from "@/lib/tenant/resolve";
 import { verifyPassword } from "@/lib/auth/password";
-import { createBankingSession, createPlatformSession } from "@/lib/auth/session";
+import { createBankingSession, createPlatformSession, fingerprintHash } from "@/lib/auth/session";
+import { getEnv } from "@/lib/env";
 import { writePlatformAudit, writeTenantAudit } from "@/lib/audit/audit";
 import { rateLimit } from "@/lib/cache/store";
 import type { Portal } from "@/lib/rbac/permissions";
@@ -17,11 +17,31 @@ export class LoginError extends Error {
   }
 }
 
-const MAX_FAILURES = 5;
-const LOCK_MINUTES = 15;
+export { lockoutConfig };
+
+function lockoutConfig() {
+  const { LOGIN_MAX_FAILURES, LOGIN_LOCK_MINUTES } = getEnv();
+  return { maxFailures: LOGIN_MAX_FAILURES, lockMinutes: LOGIN_LOCK_MINUTES };
+}
+
+export { effectiveFailures };
+
+function effectiveFailures(failedAttempts: number, lockedUntil: Date | null): number {
+  return lockedUntil && new Date(lockedUntil).getTime() <= Date.now() ? 0 : failedAttempts;
+}
+
+export { deviceContext };
+
+function deviceContext(input: { ip?: string; userAgent?: string }) {
+  return {
+    deviceLabel: input.userAgent?.slice(0, 120) ?? "Web Browser",
+    ipHash: fingerprintHash(input.ip),
+    userAgentHash: fingerprintHash(input.userAgent),
+  };
+}
 
 function userTypeForPortal(portal: Portal): "EMPLOYEE" | "CUSTOMER" | null {
-  if (portal === "HEAD_OFFICE" || portal === "BRANCH") return "EMPLOYEE";
+  if (portal === "BANK_ADMIN" || portal === "HEAD_OFFICE" || portal === "BRANCH") return "EMPLOYEE";
   if (portal === "CUSTOMER") return "CUSTOMER";
   return null;
 }
@@ -36,6 +56,8 @@ export async function authenticate(input: {
 }): Promise<{ cookie: string; portal: Portal; displayName: string; tenantCode: string | null }> {
   const rate = await rateLimit(`auth:login:${input.ip ?? "unknown"}:${input.email}`, 10, 300);
   if (!rate.allowed) throw new LoginError("RATE_LIMITED", 429, "Too many login attempts. Try again later.");
+  const { maxFailures, lockMinutes } = lockoutConfig();
+  const context = deviceContext(input);
 
   if (input.portal === "PLATFORM") {
     const user = await queryOne<{ platform_user_id: string; email: string; display_name: string }>(
@@ -55,8 +77,8 @@ export async function authenticate(input: {
       throw new LoginError("ACCOUNT_LOCKED", 423, "Account temporarily locked.");
     }
     if (!(await verifyPassword(cred.password_hash, input.password))) {
-      const failures = cred.failed_attempts + 1;
-      const lockedUntil = failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+      const failures = effectiveFailures(cred.failed_attempts, cred.locked_until) + 1;
+      const lockedUntil = failures >= maxFailures ? new Date(Date.now() + lockMinutes * 60_000) : null;
       await query(
         `UPDATE platform.platform_credentials SET failed_attempts = $2, locked_until = $3, updated_at = now()
           WHERE platform_user_id = $1`,
@@ -66,7 +88,7 @@ export async function authenticate(input: {
         actorId: user.platform_user_id,
         actorType: "PLATFORM_USER",
         action: "AUTH.LOGIN.FAILED",
-        payload: { reason: "BAD_PASSWORD" },
+        payload: { reason: "BAD_PASSWORD", ...context },
       });
       throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
     }
@@ -76,12 +98,17 @@ export async function authenticate(input: {
         WHERE platform_user_id = $1`,
       [user.platform_user_id],
     );
-    const cookie = await createPlatformSession({ platformUserId: user.platform_user_id, ip: input.ip, userAgent: input.userAgent });
+    const cookie = await createPlatformSession({
+      platformUserId: user.platform_user_id,
+      ip: input.ip,
+      userAgent: input.userAgent,
+      deviceLabel: context.deviceLabel,
+    });
     await writePlatformAudit({
       actorId: user.platform_user_id,
       actorType: "PLATFORM_USER",
       action: "AUTH.LOGIN",
-      payload: { portal: input.portal },
+      payload: { portal: input.portal, ...context },
     });
     return { cookie, portal: "PLATFORM", displayName: user.display_name, tenantCode: null };
   }
@@ -118,8 +145,8 @@ export async function authenticate(input: {
     throw new LoginError("ACCOUNT_LOCKED", 423, "Account temporarily locked.");
   }
   if (!(await verifyPassword(cred.password_hash, input.password))) {
-    const failures = cred.failed_attempts + 1;
-    const lockedUntil = failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+    const failures = effectiveFailures(cred.failed_attempts, cred.locked_until) + 1;
+    const lockedUntil = failures >= maxFailures ? new Date(Date.now() + lockMinutes * 60_000) : null;
     await withTenant(tenant.tenant_id, (client) =>
       client.query(
         `UPDATE banking.credentials SET failed_attempts = $2, locked_until = $3, updated_at = now()
@@ -131,7 +158,7 @@ export async function authenticate(input: {
       actorId: user.user_id,
       actorType: userType,
       action: "AUTH.LOGIN.FAILED",
-      payload: { reason: "BAD_PASSWORD" },
+      payload: { reason: "BAD_PASSWORD", ...context },
     });
     throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
   }
@@ -149,12 +176,13 @@ export async function authenticate(input: {
     portal: input.portal,
     ip: input.ip,
     userAgent: input.userAgent,
+    deviceLabel: context.deviceLabel,
   });
   await writeTenantAudit(tenant.tenant_id, {
     actorId: user.user_id,
     actorType: userType,
     action: "AUTH.LOGIN",
-    payload: { portal: input.portal },
+    payload: { portal: input.portal, ...context },
   });
   return { cookie, portal: input.portal, displayName: user.display_name, tenantCode: tenant.tenant_code };
 }

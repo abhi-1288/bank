@@ -4,69 +4,63 @@
 
 | Layer | Choice |
 |---|---|
-| Backend | Java + Spring Boot |
-| Frontend | Next.js + React + TypeScript |
-| Core DB | PostgreSQL |
-| Migrations | Flyway |
-| Cache | Redis |
-| Deployment | Docker, Kubernetes where justified |
+| Runtime | Node.js LTS (installed Node is used locally; pin in `package.json`/engines later) |
+| Frontend | Next.js 16 App Router + React 19 + TypeScript |
+| Backend | Node.js + TypeScript in Next.js Route Handlers and `lib/` domain modules (single modular monolith; no NestJS/Prisma dependency) |
+| Core DB | PostgreSQL (docs target 16+; exact server version is environment-specific) |
+| Migrations | `db/migrations/V*.sql` applied by `scripts/migrate.mjs` (`npm run migrate`) |
+| Cache | Optional Redis via `REDIS_URL` with in-memory fallback |
+| Auth | `jose` signed session cookies + `@node-rs/argon2` password hashing |
+| API docs | Custom OpenAPI 3.1 route `/api/v1/openapi` and `/api-docs` viewer |
+| Tests | Vitest, including optional live-PostgreSQL RLS tests gated by `RUN_DB_TESTS=1` |
+| Deployment target (future) | Containers/Kubernetes where justified; no Dockerfiles or Compose files in Phase 1 |
 
-## 2. Proposed detailed stack (PROPOSED DESIGN)
+## 2. Current implementation detail
 
 ### 2.1 Backend
-| Concern | Proposed choice | Rationale |
-|---|---|---|
-| Java | Java 21 LTS | LTS, virtual threads option, strong ecosystem |
-| Spring Boot | 3.x (latest stable at implementation start) | Security, data, validation, observability |
-| Build | Maven (or Gradle; pick one before Phase 1) | Reproducible builds; `OPEN DECISION` |
-| API | Spring Web MVC (virtual threads optional) / REST | Mature; fits modular monolith |
-| Validation | Jakarta Validation + domain validators | Input + invariant enforcement |
-| Persistence | Spring Data JPA + JDBC for hot ledger paths | Productivity + control for posting SQL |
-| DB driver | PostgreSQL JDBC | Standard |
-| Migrations | Flyway | Confirmed |
-| Auth | Spring Security + OAuth2 Resource Server; Authorization Server or external IdP | OIDC/OAuth2 |
-| Docs | OpenAPI 3 (springdoc) | API contract |
-| Mapping | MapStruct (or manual) | Controlled DTO mapping |
-| Testing | JUnit 5, Mockito, Testcontainers, Spring Boot Test | Real Postgres/Redis in tests |
-| Observability | Micrometer, OpenTelemetry, Logback JSON | Metrics/traces/logs |
+| Concern | Current choice |
+|---|---|
+| HTTP entry points | `app/api/**/route.ts` (REST under `/api/v1`) |
+| Domain modules | `lib/auth`, `lib/rbac`, `lib/db`, `lib/tenant`, `lib/bank-engine`, `lib/identity`, `lib/audit`, `lib/http` |
+| Validation | Zod schemas in `lib/validation.ts` plus domain invariants |
+| Persistence | `pg` (node-postgres) with tenant-aware `withTenant(...)` transactions |
+| Money | PostgreSQL `NUMERIC`; bank engine uses integer paise with `BigInt` guards; APIs use validated decimal strings (never floats) |
+| Errors | RFC 7807-style problems from `lib/http/problem.ts` |
+| Auth | Signed/HMAC cookies, Argon2id, idle/absolute expiry, lockout, RBAC gates |
+| Observability | `/api/health`, platform health page, basic structured console logging |
 
 ### 2.2 Frontend
-| Concern | Proposed choice | Rationale |
-|---|---|---|
-| Framework | Next.js (App Router) + React + TypeScript | Confirmed; SSR/secure BFF patterns |
-| UI | Component library + design tokens (Tailwind/Radix/shadcn-style or equivalent) | Accessible, consistent; final choice Phase 0/1 |
-| Forms | React Hook Form + Zod | Strong validation |
-| Data fetching | TanStack Query / server actions where safe | Caching/mutations |
-| Charts | Recharts/ECharts (accessible config) | Dashboards |
-| Tables | TanStack Table | Server-side pagination/filtering |
-| i18n | next-intl or equivalent | English/Hindi |
-| Testing | Vitest/Jest, React Testing Library, Playwright | Unit/integration/e2e |
+| Concern | Current choice |
+|---|---|
+| Framework | Next.js 16 App Router + React 19 + TypeScript |
+| UI | MUI 9 + Tailwind CSS 4 utilities, `clsx`/`tailwind-merge`, lucide icons, Recharts |
+| Portal surfaces | Platform Admin, Bank Admin, Head Office, Branch, Customer Internet Banking |
+| State/data | Server components and Route Handlers; no TanStack Query adoption yet |
+| i18n | Custom `lib/i18n/translations.ts` (`en`/`hi`); no next-intl adoption |
+| Testing | Vitest; no React Testing Library/Playwright setup yet |
 
-### 2.3 Data/infrastructure
-| Concern | Proposed choice | Rationale |
-|---|---|---|
-| PostgreSQL | 16+ (latest stable supported by provider) | RLS, JSONB, partitioning, mature |
-| Redis | 7+ | Cache/rate limit/ephemeral state |
-| Object storage | S3-compatible (MinIO dev; approved prod) | Private docs/images |
-| Secrets | Vault/cloud secrets manager/K8s secrets with KMS | No secrets in code |
-| CI/CD | GitHub Actions/GitLab CI (TBD) | Build/test/scan/deploy |
-| Containers | Docker, multi-stage builds | Confirmed |
-| Orchestration | Kubernetes where justified | Confirmed |
-| WAF/CDN | Managed WAF/CDN in front of public portals | DDoS/TLS/edge controls |
+### 2.3 Data and infrastructure
+| Concern | Current choice |
+|---|---|
+| PostgreSQL | System of record; RLS policies with `app.tenant_id` |
+| Redis | Optional cache/rate-limit backend; in-memory fallback when `REDIS_URL` is unset |
+| Secrets | Environment variables in `.env.local` (not committed); no secrets manager integration yet |
+| CI/CD | Local npm scripts only; no `.github/workflows` pipeline in Phase 1 |
+| Containers/K8s | Future targets; no manifests in Phase 1 |
 
-## 3. Version/compatibility policy (PROPOSED DESIGN)
-- Use LTS/stable versions at implementation start; pin in lockfiles.
-- No end-of-life runtime in production.
-- Dependabot/Renovate with security review.
-- DB migrations must be forward-compatible with rolling app deploys.
+## 3. Version policy (PROPOSED DESIGN)
+- Pin stable versions and commit the lockfile when it is introduced.
+- Avoid end-of-life runtimes in production.
+- Keep migrations forward-compatible with rolling deploys.
+- Review dependency and security updates before adoption.
 
 ## 4. Explicit non-choices
-- Firebase Firestore as core financial ledger — **not used** (CONFIRMED).
-- Floating-point money types — **not used**.
-- Shared mutable spreadsheet/manual ledger as source of truth — **not used**.
+- Firebase Firestore as the core financial ledger — not used.
+- Floating-point money types — not used.
+- Java/Spring Boot, PHP, or Python as the primary backend — not used.
+- Spreadsheet/manual ledger as source of truth — not used.
 
 ## 5. Open decisions
-- Maven vs Gradle (O-STACK-001).
-- Exact UI component stack (O-STACK-002).
-- Managed IdP vs self-hosted auth server (O-003).
-- Observability stack vendor/self-hosted (O-017).
+- Auth.js/custom OIDC service vs managed IdP (O-003).
+- Exact production observability stack (O-017).
+- Container/Kubernetes topology for production (future).

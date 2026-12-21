@@ -11,6 +11,9 @@ const schema = z.object({
   POSTGRES_ADMIN_URL: z.string().min(1).optional(),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   ABSOLUTE_SESSION_HOURS: z.coerce.number().int().positive().default(12),
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(128).default(10),
+  LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
+  LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 });
 
 export type AppEnv = z.infer<typeof schema>;

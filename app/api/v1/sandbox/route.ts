@@ -377,6 +377,12 @@ export async function POST(request: NextRequest) {
 
       /* === APPROVALS (MAKER-CHECKER) === */
       case "approval.decide": {
+        if (
+          !hasPermission(permissions, "tenant.account.approve") &&
+          !hasPermission(permissions, "tenant.transaction.approve")
+        ) {
+          return forbidden();
+        }
         const decision = payload.decision === "REJECTED" ? "REJECTED" : "APPROVED";
         const req = decideApproval({
           bankId,
@@ -494,12 +500,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ account: acc });
       }
       case "branch.issueChequeBook": {
+        if (!hasPermission(permissions, "tenant.account.create")) return forbidden();
         const cb = store.chequeBooks.find((c) => c.id === String(payload.id ?? "") && c.bankId === bankId);
         if (!cb) return badRequest("Cheque book request not found.");
         cb.status = String(payload.status ?? "ISSUED") as typeof cb.status;
         return NextResponse.json({ chequeBook: cb });
       }
       case "branch.updateDispute": {
+        if (!hasPermission(permissions, "tenant.customer.update")) return forbidden();
         const d = store.disputes.find((x) => x.id === String(payload.id ?? "") && x.bankId === bankId);
         if (!d) return badRequest("Dispute not found.");
         d.status = String(payload.status ?? "RESOLVED") as typeof d.status;
@@ -676,6 +684,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ demandDraft: dd }, { status: 201 });
       }
       case "customer.raiseDispute": {
+        if (!hasPermission(permissions, "portal.customer.access")) return forbidden();
         const d = createDispute({
           bankId,
           customerId: session.customerId ?? null,
@@ -687,6 +696,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ dispute: d }, { status: 201 });
       }
       case "customer.createCorporateBatch": {
+        if (!hasPermission(permissions, "tenant.transaction.create")) return forbidden();
         const batch = {
           id: `cb-${randomUUID().slice(0, 6)}`,
           bankId,
@@ -705,7 +715,7 @@ export async function POST(request: NextRequest) {
       }
       case "notifications.markRead": {
         for (const n of store.notifications) {
-          if (n.userId === actorId || n.bankId === bankId) n.read = true;
+          if (n.userId === actorId) n.read = true;
         }
         return NextResponse.json({ ok: true });
       }

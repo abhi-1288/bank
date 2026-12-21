@@ -35,6 +35,9 @@ export interface Session {
   portal: Portal;
   roleCodes: string[];
   expiresAt: Date;
+  ip?: string;
+  userAgent?: string;
+  deviceLabel?: string;
 }
 
 function encode(kind: SessionKind, tenantId: string | null, token: string): string {
@@ -151,6 +154,7 @@ export async function createBankingSession(input: {
   portal: Portal;
   ip?: string;
   userAgent?: string;
+  deviceLabel?: string;
 }): Promise<string> {
   const { ACCESS_TOKEN_TTL_MINUTES, ABSOLUTE_SESSION_HOURS } = getEnv();
   const token = newToken();
@@ -159,8 +163,8 @@ export async function createBankingSession(input: {
   await withTenant(input.tenantId, (client) =>
     client.query(
       `INSERT INTO banking.sessions
-         (tenant_id, user_id, portal, token_hash, issued_at, last_seen_at, expires_at, absolute_expires_at, ip_hash, user_agent_hash)
-       VALUES ($1,$2,$3,$4,now(),now(),$5,$6,$7,$8)`,
+         (tenant_id, user_id, portal, token_hash, issued_at, last_seen_at, expires_at, absolute_expires_at, ip_hash, user_agent_hash, device_label)
+       VALUES ($1,$2,$3,$4,now(),now(),$5,$6,$7,$8,$9)`,
       [
         input.tenantId,
         input.userId,
@@ -170,6 +174,7 @@ export async function createBankingSession(input: {
         absoluteAt,
         fingerprintHash(input.ip),
         fingerprintHash(input.userAgent),
+        input.deviceLabel?.slice(0, 120) ?? null,
       ],
     ),
   );
@@ -180,6 +185,7 @@ export async function createPlatformSession(input: {
   platformUserId: string;
   ip?: string;
   userAgent?: string;
+  deviceLabel?: string;
 }): Promise<string> {
   const { ACCESS_TOKEN_TTL_MINUTES, ABSOLUTE_SESSION_HOURS } = getEnv();
   const token = newToken();
@@ -187,8 +193,8 @@ export async function createPlatformSession(input: {
   const absoluteAt = new Date(Date.now() + ABSOLUTE_SESSION_HOURS * 3_600_000);
   await query(
     `INSERT INTO platform.platform_sessions
-       (platform_user_id, token_hash, issued_at, last_seen_at, expires_at, absolute_expires_at, ip_hash, user_agent_hash)
-     VALUES ($1,$2,now(),now(),$3,$4,$5,$6)`,
+       (platform_user_id, token_hash, issued_at, last_seen_at, expires_at, absolute_expires_at, ip_hash, user_agent_hash, device_label)
+     VALUES ($1,$2,now(),now(),$3,$4,$5,$6,$7)`,
     [
       input.platformUserId,
       tokenHash(token),
@@ -196,6 +202,7 @@ export async function createPlatformSession(input: {
       absoluteAt,
       fingerprintHash(input.ip),
       fingerprintHash(input.userAgent),
+      input.deviceLabel?.slice(0, 120) ?? null,
     ],
   );
   return encode("PLATFORM", null, token);
@@ -330,7 +337,7 @@ export async function listSessions(session: Session) {
   }
   if (session.kind === "PLATFORM") {
     const result = await query(
-      `SELECT session_id, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at
+      `SELECT session_id, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at, device_label
          FROM platform.platform_sessions WHERE platform_user_id = $1 ORDER BY issued_at DESC LIMIT 25`,
       [session.platformUserId],
     );
@@ -339,7 +346,7 @@ export async function listSessions(session: Session) {
   return withTenant(session.tenantId!, (client) =>
     client
       .query(
-        `SELECT session_id, portal, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at
+        `SELECT session_id, portal, issued_at, last_seen_at, expires_at, absolute_expires_at, revoked_at, device_label
            FROM banking.sessions WHERE tenant_id = $1 AND user_id = $2 ORDER BY issued_at DESC LIMIT 25`,
         [session.tenantId, session.userId],
       )
@@ -370,6 +377,36 @@ export async function revokeSession(session: Session, sessionId: string): Promis
       [sessionId, session.tenantId, session.userId],
     );
     return (result.rowCount ?? 0) > 0;
+  });
+}
+
+export async function revokeOtherSessions(session: Session): Promise<number> {
+  if (session.mode === "SANDBOX") {
+    const uid = session.userId ?? session.platformUserId;
+    let count = 0;
+    for (const item of getStore().sessions) {
+      if (item.userId === uid && item.sessionId !== session.sessionId && !item.revoked) {
+        item.revoked = true;
+        count += 1;
+      }
+    }
+    return count;
+  }
+  if (session.kind === "PLATFORM") {
+    const result = await query(
+      `UPDATE platform.platform_sessions SET revoked_at = now()
+        WHERE platform_user_id = $1 AND session_id <> $2 AND revoked_at IS NULL`,
+      [session.platformUserId, session.sessionId],
+    );
+    return result.rowCount ?? 0;
+  }
+  return withTenant(session.tenantId!, async (client) => {
+    const result = await client.query(
+      `UPDATE banking.sessions SET revoked_at = now()
+        WHERE tenant_id = $1 AND user_id = $2 AND session_id <> $3 AND revoked_at IS NULL`,
+      [session.tenantId, session.userId, session.sessionId],
+    );
+    return result.rowCount ?? 0;
   });
 }
 

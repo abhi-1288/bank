@@ -1,12 +1,12 @@
 # ERRORS / GAPS / VALIDATION CHECKLIST
 
 ## 1. Purpose
-Track known planning gaps, inconsistencies to avoid, and pre-implementation validation checks.
+Track known gaps, inconsistencies to avoid, and current validation checks.
 
-## 2. Known gaps to resolve before development (OPEN DECISION)
+## 2. Known gaps to resolve before later phases (OPEN DECISION)
 - O-001 Tenant model for bank groups/subsidiaries.
 - O-002 RLS shared schema vs schema-per-tenant vs DB-per-tenant default.
-- O-003 Auth provider choice (Spring Authorization Server vs managed IdP).
+- O-003 Auth provider choice (Auth.js/custom OIDC service vs managed IdP).
 - O-004 KYC/CKYC/PAN/Aadhaar permitted flows and data handling.
 - O-005 Payment rail partners and settlement model.
 - O-006 Card processor and PCI scope.
@@ -27,7 +27,7 @@ Track known planning gaps, inconsistencies to avoid, and pre-implementation vali
 
 | Error | Prevention |
 |---|---|
-| Using float/double for money | Use `NUMERIC` in DB, `BigDecimal` in Java, decimal strings in APIs |
+| Using float/double for money | Use `NUMERIC` in DB, integer paise/`BigInt` guards in the bank engine, decimal strings in APIs |
 | Editing/deleting posted ledger rows | DB triggers/policies + reversal-only workflow |
 | Missing tenant_id filter | Tenant context middleware + RLS + repository conventions + tests |
 | Inferring product from account number | Store `product_type` explicitly; numbering is identifier only |
@@ -41,8 +41,8 @@ Track known planning gaps, inconsistencies to avoid, and pre-implementation vali
 
 ## 4. Consistency validation checklist
 - [x] All required docs created.
-- [x] Planning-only: no app source/DB tables/migrations/deploy created.
-- [x] Money = NUMERIC / BigDecimal / decimal string documented consistently.
+- [x] Phase 1 source, migrations, and sandbox built in the repo (production deployment pending).
+- [x] Money = NUMERIC / integer paise / decimal string documented consistently.
 - [x] Account numbers = VARCHAR, configurable, versioned, concurrency-safe.
 - [x] Ledger immutable; reversals only; idempotency required.
 - [x] Tenant isolation + RLS described.
@@ -53,8 +53,8 @@ Track known planning gaps, inconsistencies to avoid, and pre-implementation vali
 - [ ] Open decisions resolved/accepted (pending).
 
 ## 5. Review notes
-- Existing workspace contains a default Next.js scaffold (`app/`, `package.json`, etc.) unrelated to BANK APP implementation. No changes were made to it during planning.
-- BANK APP docs are isolated under `banking-platform/`. 
+- The repository root contains the implemented Next.js app; this docs folder describes and tracks it.
+- BANK APP docs live under `banking-platform/`; implementation lives in `app/`, `lib/`, `db/`, and `tests/`. 
 
 ## 6. Review Sign-Off Checklist (PROPOSED DESIGN)
 
@@ -62,7 +62,7 @@ Track known planning gaps, inconsistencies to avoid, and pre-implementation vali
 
 | Area | Check | Status |
 |---|---|---|
-| **Scope** | All 4 apps and core modules covered? | [ ] |
+| **Scope** | All 5 portals and core modules covered? | [ ] |
 | **Architecture** | Modular monolith, tenant isolation, stack confirmed? | [ ] |
 | **Database** | Schema covers ledger, tenancy, RLS, numbering? | [ ] |
 | **Security** | Auth, RBAC, audit, encryption, no-Firestore-ledger rules clear? | [ ] |

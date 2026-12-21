@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IFSC_REGEX } from "@/lib/bank-engine/math";
+import { createPasswordSchema } from "@/lib/auth/password-policy";
 
 export const portalSchema = z.enum(["PLATFORM", "BANK_ADMIN", "HEAD_OFFICE", "BRANCH", "CUSTOMER"]);
 
@@ -52,7 +53,7 @@ export const signupSchema = z
     displayName: z.string().trim().min(2).max(120),
     identifier: emailOrMobileSchema.optional(),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
-    password: z.string().min(8).max(200),
+    password: createPasswordSchema,
   })
   .refine((data) => Boolean(data.identifier || data.email), {
     message: "Please provide a valid email address or mobile number.",
@@ -116,3 +117,53 @@ export const queryListSchema = z.object({
 });
 
 export const uuidSchema = z.string().uuid();
+
+export const employeeCreateSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().toLowerCase().email().max(254),
+  mobile: z.string().trim().min(10).max(15).optional(),
+  employeeNo: z.string().trim().min(2).max(40).optional(),
+  branchId: uuidSchema.optional(),
+  department: z.string().trim().min(2).max(120).optional(),
+  designation: z.string().trim().min(2).max(160).optional(),
+  roleCode: z.string().trim().min(2).max(64).default("Teller"),
+  password: createPasswordSchema,
+});
+
+export const customerCreateSchema = z.object({
+  fullName: z.string().trim().min(2).max(200),
+  email: z.string().trim().toLowerCase().email().max(254),
+  mobile: z.string().trim().min(10).max(15).optional(),
+  customerNo: z.string().trim().min(2).max(40).optional(),
+  branchId: uuidSchema.optional(),
+  customerType: z.enum(["INDIVIDUAL", "BUSINESS", "JOINT", "MINOR"]).default("INDIVIDUAL"),
+  password: createPasswordSchema,
+});
+
+export const employeeStatusSchema = z.enum(["INVITED", "ACTIVE", "SUSPENDED", "TERMINATED"]);
+
+export const employeeUpdateSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    roleCode: z.string().trim().min(2).max(64).optional(),
+    branchId: uuidSchema.optional(),
+    department: z.string().trim().min(2).max(120).optional(),
+    designation: z.string().trim().min(2).max(160).optional(),
+    status: employeeStatusSchema.optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: "At least one field must be updated." });
+
+export const employeeTransferSchema = z.object({
+  toBranchId: uuidSchema,
+  reason: z.string().trim().min(3).max(300),
+});
+
+export const employeePromotionSchema = z.object({
+  toDesignation: z.string().trim().min(2).max(160),
+  toRoleCode: z.string().trim().min(2).max(64),
+  reason: z.string().trim().max(300).optional(),
+});
+
+/** Accepts both UUID rows and sandbox IDs such as emp-... and sbxsess-.... */
+export const resourceIdSchema = z.string().trim().min(3).max(120).regex(/^[A-Za-z0-9_-]+$/);

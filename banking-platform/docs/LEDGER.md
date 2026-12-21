@@ -116,7 +116,7 @@ Reversal: Debit Customer Savings 10,000 / Credit Cash GL 10,000, linked to origi
 
 ## 11. Interest, fees, tax
 - Interest accrual calculated by configured product rules (day count convention, compounding, posting frequency).
-- Calculations use `BigDecimal` and `NUMERIC`; rounding rule is configured and versioned.
+- Calculations use integer paise with `BigInt` guards in the bank engine and `NUMERIC` in PostgreSQL; rounding rules are configured and versioned.
 - Fees/taxes posted as separate journal lines/accounts for traceability.
 - Tax rules are configurable; statutory applicability validated by bank/tax advisor (`EXTERNAL DEPENDENCY`).
 

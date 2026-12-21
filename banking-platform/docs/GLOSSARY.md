@@ -42,6 +42,6 @@
 | PCI DSS | Payment Card Industry Data Security Standard (applicable where card data is handled). |
 | RLS | PostgreSQL Row-Level Security. |
 | PITR | Point-in-Time Recovery. |
-| Flyway | Database migration tool used for schema versioning. |
+| SQL migration runner | `scripts/migrate.mjs`, which applies `db/migrations/V*.sql` via `npm run migrate`. |
 | SI | Standing Instruction (scheduled payment/transfer). |
 | Mandate | Authorization for recurring/triggered debit (e.g., eNACH/UPI mandate) — integration dependent. |

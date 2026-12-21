@@ -43,7 +43,11 @@
 - Transfer flow: beneficiary/select -> amount -> review -> authenticate -> receipt.
 - Plain-language statuses; accessible forms; large tap targets.
 
-### 3.4 Platform Admin Portal
+### 3.4 Bank Admin Portal
+- Bank setup wizard, product catalog/settings, branding, account-numbering config.
+- Clear separation from Head Office operational oversight.
+
+### 3.5 Platform Admin Portal
 - Operational/admin console; tenant list, provisioning wizard, health, support.
 - Clearly labeled "No tenant financial data access" boundaries.
 - Break-glass flows visibly audited and time-bound.
@@ -67,7 +71,7 @@
 - i18n keys from day 1; no hard-coded user strings in core flows (`PROPOSED DESIGN`).
 - Date/number/currency formatting locale-aware; INR formatting consistent.
 
-## 7. Design deliverables before UI build
+## 7. Design system status
 - Design tokens and component inventory.
 - Wireframes for critical flows (login, customer search, account open, cash deposit, transfer, approval).
 - Content style guide for error/success/security messages.

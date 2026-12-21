@@ -1,146 +1,113 @@
 # ARCHITECTURE — BANK APP
 
 ## 1. Architectural summary (CONFIRMED REQUIREMENT)
-BANK APP is a **modular monolith** (initially) serving four applications: Head Office, Branch, Customer, and Platform Admin. It is multi-tenant (multi-bank), India-focused, production-grade, and built on Java/Spring Boot + PostgreSQL + Next.js/React/TypeScript.
+BANK APP is a **single modular monolith** serving five portal surfaces: Platform Admin, Bank Admin, Head Office, Branch, and Customer Internet Banking. It is multi-tenant (multi-bank), India-focused, and built on Next.js 16 App Router Route Handlers plus Node.js/TypeScript `lib/` modules and PostgreSQL. The current build is a controlled sandbox with synthetic data; production/regulatory readiness is not claimed.
 
 ## 2. Architecture principles
-- **Tenant isolation by default** (C-009): every tenant-owned read/write is scoped by authenticated tenant context.
-- **Financial correctness over convenience** (C-013): double-entry, immutable posted records, idempotent commands.
-- **Defense in depth**: app authorization + DB constraints + RLS (shared mode) + audit.
-- **Modular boundaries**: clear domain modules with internal APIs; extractable later if justified (`PROPOSED DESIGN`).
+- **Tenant isolation by default**: every tenant-owned read/write is scoped by authenticated tenant context (`withTenant`, RLS).
+- **Financial correctness over convenience**: balanced double-entry journals, append-only posted records, compensating reversals, idempotency.
+- **Defense in depth**: app authorization + DB constraints + PostgreSQL RLS + audit.
+- **Deny by default**: permissions must be explicitly granted; no client-only authorization.
 - **Configuration over hard-coding**: products, numbering, workflows, limits, designations.
-- **No silent assumptions**: external/regulatory dependencies explicit.
+- **No silent assumptions**: external/regulatory dependencies are explicit.
 
-## 3. System context
-
+## 3. System context (current)
 ```text
-[Customer Portal (Next.js)] ----\
-[Branch Portal (Next.js)]    ----> [API Gateway / Edge (TLS, WAF, rate limit)] ---> [BANK APP Modular Monolith (Spring Boot)]
-[Head Office Portal (Next.js)]--/                 |                                      |        |        |       \
-[Platform Admin Portal] --------/                 |                                      |        |        |        \-> [Object Storage (private)]
-                                                  |                                      |        |        \-> [Redis]
-                                                  |                                      |        \-> [PostgreSQL]
-                                                  |                                      \-> [Outbox Worker / Schedulers]
-                                                  |
-                                                  \-> [External Integrations via adapters: KYC, SMS/Email, UPI/IMPS/NEFT/RTGS rails, Card Processor, FASTag, Credit Bureau, Sanctions]
+[Platform Admin] [Bank Admin] [Head Office] [Branch] [Customer]
+        \            |            |          |         /
+         \           |            |          |        /
+          -> Next.js 16 App Router (one deployment)
+               -> app/api/**/route.ts (REST under /api/v1)
+               -> lib/ modules (auth, rbac, db, tenant, bank-engine, identity, audit)
+                    -> PostgreSQL (tenant_id + RLS)
+                    -> Optional Redis (cache/rate limit; in-memory fallback)
 ```
 
-## 4. Module decomposition (modular monolith)
+A separate Spring Boot/Java API, API gateway, or per-portal deployment does **not** exist in this phase. Those remain future options.
 
-| Module | Responsibility | Key entities |
-|---|---|---|
-| `platform-tenancy` | Tenant provisioning, tenant config, platform admin ops | tenant, tenant_config, platform_user |
-| `identity-access` | Auth, MFA, sessions, devices, OAuth2/OIDC, tokens | user, credential, session, mfa_factor, device |
-| `iam-rbac` | Roles, permissions, designations, assignments, SoD rules | role, permission, role_permission, user_role |
-| `customer` | Customer master, profiles, contacts, relationships | customer, customer_contact, customer_address |
-| `kyc-compliance` | KYC cases, documents, verification, AML screening hooks | kyc_application, kyc_document, screening_case |
-| `branch-ops` | Branch, IFSC, cash/vault, day open/close, teller | branch, vault, teller_session, cash_entry |
-| `accounts` | Account products, account lifecycle, numbering | account, account_number_series, account_balance |
-| `ledger` | GL, journals, postings, holds, reconciliation | gl_account, journal_entry, journal_line, hold |
-| `payments-transfers` | Internal transfers, beneficiary payments, rail instructions | payment_instruction, transfer, beneficiary |
-| `products` | Product catalog/config/rates/limits | product, product_config, rate_schedule |
-| `loans` | Loan applications, schedules, repayment, delinquency/NPA | loan_account, repayment_schedule, delinquency |
-| `cards` | Card requests/lifecycle/limits/disputes (metadata, no PAN storage) | card_account, card_request, card_event |
-| `services` | Cheque, DD, stop cheque, SI, FASTag, lockers, PO | service_request, standing_instruction |
-| `workflow` | Generic approval engine | workflow_definition, workflow_instance, approval_task |
-| `notifications` | Templates, delivery, preferences | notification_template, notification_message |
-| `audit` | Audit events, tamper evidence, access logs | audit_event, financial_audit_log |
-| `reporting` | Operational/regulatory reports, exports | report_job, report_snapshot |
-| `integration` | Adapters, webhooks, outbox, partner statuses | external_message, webhook_event, outbox_event |
-| `fraud-risk` | Risk signals, cases, alerts, rules | risk_event, fraud_case |
+## 4. Module decomposition
+| Module | Responsibility |
+|---|---|
+| `lib/auth` | Signed sessions, login/logout, password hashing, lockout, idle/absolute expiry |
+| `lib/rbac` | Permission catalogue, role templates, portal access, maker-checker guards |
+| `lib/db` | `pg` pool, tenant-scoped transactions, DB-unavailable handling |
+| `lib/tenant` | Tenant resolution and provisioning with RBAC seeding |
+| `lib/identity` | Controlled employee/customer identity creation |
+| `lib/bank-engine` | Sandbox banking store, integer-paise math, ledger, approvals, products |
+| `lib/audit` | Platform and tenant audit writes |
+| `lib/http` | RFC 7807 problem responses |
+| `lib/cache` | Optional Redis/in-memory rate limiting |
+| `components/ui`, `components/layout` | Shared design system and portal shell |
 
-`PROPOSED DESIGN`: packages follow `com.bankapp.<module>.<layer>` with allowed dependency rules (modules call each other via service interfaces/events, not direct table writes across ownership).
+`PROPOSED DESIGN`: extract high-scale modules into separate services only when justified.
 
 ## 5. Tenancy architecture
-
 ### 5.1 Tenant model (CONFIRMED REQUIREMENT)
-- Every bank = tenant with unique immutable `tenant_id` (UUID).
-- Tenant-owned tables include `tenant_id` (NOT NULL) and are indexed with tenant-first composite indexes.
-- Tenant context is resolved from authenticated token + trusted routing (subdomain/domain mapping) — never from untrusted client payload for authorization (`PROPOSED DESIGN`).
+- Every bank is a tenant with an immutable UUID `tenant_id`.
+- Tenant-owned tables include `tenant_id` (NOT NULL where applicable) and tenant-first indexes.
+- Tenant context comes from the authenticated session, never from client input.
 
-### 5.2 Isolation modes
-| Mode | Use | Mechanism |
-|---|---|---|
-| Shared PostgreSQL (default) | Cost-efficient multi-bank | Same DB/schema, `tenant_id` column, RLS policies, app tenant filter, tenant-scoped cache keys, per-tenant encryption context where applicable |
-| Dedicated PostgreSQL | Regulated/large bank needing isolation | Separate DB/instance per tenant, same schema/migrations, tenant registry in platform control plane |
+### 5.2 Isolation mechanism
+- `withTenant(tenantId, fn)` opens a transaction and sets `app.tenant_id` with `set_config(..., true)`.
+- V001 and V004 enable and **force** RLS on tenant tables with `USING`/`WITH CHECK` policies.
+- Application queries still include explicit tenant filters; RLS is the backstop.
+- Platform tables (`platform.*`) are accessed only through platform-seeded roles and audited helpers.
 
-`CONFIRMED REQUIREMENT`: both use same business modules and migration strategy.
+### 5.3 Sandbox vs PostgreSQL mode
+- Sandbox mode uses an in-memory store for the 5-portal walkthrough and signed `sbx.*` sessions.
+- PostgreSQL mode uses `banking.*` tables, DB-backed roles/permissions, and hashed session tokens.
+- Health reports `degraded` when `DATABASE_URL` is missing or the pool is in mock mode.
 
-### 5.3 PostgreSQL RLS (PROPOSED DESIGN)
-- App sets `SET LOCAL app.tenant_id = '<uuid>'` (and role) per transaction via connection interceptor.
-- RLS policy: `USING (tenant_id = current_setting('app.tenant_id')::uuid)` for tenant tables.
-- Privileged platform migrations use a separate admin role bypassing RLS only for controlled maintenance.
-- Defense in depth: app queries still include tenant filters; RLS is backstop.
-
-## 6. Application topology
-
-| App | Audience | Auth | Deployment |
+## 6. Portal topology
+| Portal | Route group | Audience | Current behavior |
 |---|---|---|---|
-| Customer Portal | Customers | OIDC (customer realm), MFA/step-up | Next.js web, mobile-first responsive |
-| Branch Portal | Branch staff | OIDC (staff realm), MFA mandatory | Next.js web, restricted network options |
-| Head Office Portal | HO staff | OIDC (staff realm), MFA mandatory | Next.js web |
-| Platform Admin Portal | Platform operators | OIDC (platform realm), strong MFA, device restrictions | Next.js web, admin network controls |
+| Platform Admin | `(platform)/platform` | Platform operators | Tenant provisioning, health, platform RBAC |
+| Bank Admin | `(bank-admin)/bank-admin` | Bank owner/admin | Bank setup, products, settings |
+| Head Office | `(head-office)/head-office` | HO staff | Branches, employees, approvals, ledger, reports |
+| Branch | `(branch)/branch` | Branch staff | Customers, cash, day operations, services |
+| Customer | `(customer)/customer` | Customers | Internet banking, payments, deposits/loans, statements |
 
-`PROPOSED DESIGN`: separate frontends/apps (or zones) with shared design system package; separate BFF/API client configs; no shared end-user session cookies across app domains.
+All five portal route groups currently run in one Next.js deployment with a shared design system. Separate apps/BFFs are future options.
 
-## 7. Backend architecture (Spring Boot)
-
+## 7. Backend architecture (Node.js/TypeScript)
 ```text
-Controller/API layer (REST, validation, idempotency, authz)
-  -> Application service layer (use cases, transactions, workflow orchestration)
-    -> Domain layer (entities, invariants, policies, calculators)
-      -> Repository layer (Spring Data/JDBC, tenant-aware)
+Route Handler (validation, authz, RFC 7807 errors)
+  -> lib/identity or lib/bank-engine use case
+    -> Domain module (invariants, calculators, workflow rules)
+      -> Repository layer (pg queries, tenant-aware)
         -> PostgreSQL
-Cross-cutting: security, tenant context, audit, outbox, metrics, tracing, rate limiting
+Cross-cutting: session auth, tenant context, audit, cache/rate limit, health
 ```
 
-### 7.1 Key patterns
-- **Command/query separation (lite)** for complex reporting (`P-014`).
-- **Transactional outbox** for notifications/integration events.
-- **Idempotency** for all money-movement and external side-effect commands.
-- **Optimistic locking** (`@Version`) for mutable business records.
-- **Pessimistic/row locks** for sequence allocation and balance posting where needed.
-- **Domain events** inside transaction boundary; published asynchronously via outbox.
+Key patterns:
+- Command/query separation where useful; idempotency for money movement and external side effects.
+- Optimistic/row locks for sequence allocation and posting where needed.
+- Append-only journals; reversals are compensating entries.
+- Sandbox adapters for UPI/NEFT/RTGS/IMPS/FASTag/SMS/Email; no live rail integrations.
 
 ## 8. Data architecture
-- PostgreSQL is system of record for ledger/config/core entities (CONFIRMED).
-- Redis: sessions/cache/rate-limit counters/short-lived OTP workflow state (not source of financial truth).
-- Object storage: KYC docs, photos, signatures, statements, report exports (private, encrypted).
-- Search: PostgreSQL indexes/full-text initially; external search optional later (`OPEN DECISION`).
+- PostgreSQL is the system of record for config, identity, ledger, and audit.
+- Redis is optional and never the source of financial truth.
+- Object storage, KYC documents, and real rail integrations are future work.
+- `NUMERIC` for money in SQL; integer paise with `BigInt` guards in the engine; `VARCHAR` for account numbers.
 
-## 9. Integration architecture (EXTERNAL DEPENDENCY)
-- Adapter interfaces per integration type (KYC, SMS, email, payment rail, card processor).
-- No direct coupling of domain logic to vendor payloads.
-- Inbound webhooks: signature verification, idempotency, replay protection, audit.
-- Outbound calls: timeout, retry with backoff, circuit breaker, correlation ID.
-- Reconciliation jobs for all external financial rails.
+## 9. Security architecture summary
+See [SECURITY.md](SECURITY.md). Key points: signed sessions, Argon2id, RBAC, tenant isolation, RLS, audit, secrets via env, rate limits, deny-by-default.
 
-## 10. Security architecture summary
-See [SECURITY.md](SECURITY.md). Key points: TLS everywhere, OAuth2/OIDC, MFA, RBAC+ABAC, tenant isolation, RLS, encryption, audit, secrets manager, WAF/rate limits.
+## 10. Observability
+- Structured console logging with request/correlation IDs where available.
+- `/api/health` returns `ok` only with a real, reachable PostgreSQL connection; otherwise `503 degraded`.
+- `/api/v1/platform/health` is RBAC-gated for platform operators.
+- OpenTelemetry/pino/winston are future choices.
 
-## 11. Observability
-- Structured JSON logs with `tenant_id`, `actor_id`, `correlation_id`, `request_id`.
-- Metrics: latency, errors, JVM, DB pool, queue lag, posting failures, reconciliation breaks.
-- Traces: OpenTelemetry across API -> DB/external calls.
-- Audit logs separate from diagnostic logs.
+## 11. Deployment (current and future)
+- Current: local Windows development with `npm run dev` and PostgreSQL configured by `npm run db:setup`.
+- Future: containers and Kubernetes where justified; no Docker/Compose artifacts in Phase 1.
 
-## 12. Deployment topology (PROPOSED DESIGN)
+## 12. Key decisions
+See [DECISIONS.md](DECISIONS.md). Critical: modular monolith, PostgreSQL core, RLS + app isolation, sandbox-only integrations, no Firestore ledger.
 
-### Dev (local Windows)
-- Docker Compose: PostgreSQL, Redis, MinIO (optional), mailhog/sms mock.
-- Spring Boot app + Next.js apps run locally.
-
-### Production
-- Containers on Kubernetes (where justified) or Docker on hardened VMs for smaller installs.
-- Separate namespaces/VPC segments: edge, apps, data, ops.
-- Managed or self-hosted PostgreSQL with HA/PITR; Redis HA.
-- Private object storage + KMS.
-- CI/CD with environment promotion.
-
-## 13. Key architectural decisions
-See [DECISIONS.md](DECISIONS.md). Critical: modular monolith (C-003), Postgres core (C-006), RLS+app isolation (P-001), outbox (P-006), no Firestore ledger (C-006).
-
-## 14. Future evolution (non-binding)
+## 13. Future evolution (non-binding)
 - Extract high-scale modules (notifications, reporting, fraud scoring) if needed.
-- Event streaming (Kafka) for analytics/integration at scale (`OPEN DECISION`).
-- Native mobile apps using same APIs.
+- Add OIDC/Auth.js and MFA in later auth phases.
+- Add CI/CD, container manifests, and production observability.

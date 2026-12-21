@@ -22,7 +22,7 @@ Define privacy and data-protection handling for BANK APP in India context. Final
 | Operational | logs, tickets, approvals | Medium/High |
 | Platform config | tenant settings, product rules | Medium |
 
-## 4. DPDP-aligned controls (planning)
+## 4. DPDP-aligned controls (current policy + proposed workflow)
 - Notice: clear privacy notice at onboarding and relevant points.
 - Consent/legitimate use: capture consent where required; record purpose and timestamp.
 - Data principal rights workflow (access/correction/erasure/nomination/grievance as applicable) (`EXTERNAL DEPENDENCY` for exact process).

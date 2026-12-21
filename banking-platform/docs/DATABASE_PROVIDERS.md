@@ -4,18 +4,18 @@
 - Core DB: PostgreSQL.
 - Dev: local PostgreSQL on Windows.
 - Prod: self-hosted PostgreSQL, Neon PostgreSQL, Supabase PostgreSQL, or another approved PostgreSQL provider.
-- No unnecessary provider-specific dependency. Flyway migrations must run on all approved targets.
+- No unnecessary provider-specific dependency. `scripts/migrate.mjs` SQL migrations must run on all approved targets.
 
 ## 2. Supported environments
 
 | Environment | Provider | Purpose |
 |---|---|---|
 | Development | Local PostgreSQL on Windows | Developer workflow, fast iteration |
-| Testing/CI | Local/container PostgreSQL (Testcontainers/Docker) | Automated tests |
+| Testing/CI | Local PostgreSQL via `npm run db:setup`; no Testcontainers/Compose setup | Automated tests |
 | Staging | Managed or self-hosted PostgreSQL mirroring prod | Pre-prod validation |
 | Production | Self-hosted / Neon / Supabase / approved | Live tenant data |
 
-## 3. Provider comparison (planning)
+## 3. Provider comparison (current options; final choice open)
 
 | Factor | Local/self-hosted | Neon | Supabase PostgreSQL |
 |---|---|---|---|

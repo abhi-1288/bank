@@ -1,7 +1,7 @@
 # DATABASE MIGRATIONS
 
 ## 1. Tooling (CONFIRMED REQUIREMENT)
-Use Flyway for schema migrations.
+Use versioned SQL migrations applied by `scripts/migrate.mjs` (`npm run migrate`).
 
 ## 2. Principles (PROPOSED DESIGN)
 - Migrations are versioned, immutable once applied in shared/staging/prod.
@@ -11,20 +11,20 @@ Use Flyway for schema migrations.
 - Every migration reviewed for tenant isolation, data safety, and performance.
 
 ## 3. Naming/versioning
-- Versioned: `VYYYYMMDD_HHMM__short_description.sql` or `V###__description.sql` (pick one convention before Phase 1).
+- Versioned: `V###__description.sql` is the convention in use (`V001`–`V004` exist).
 - Repeatable: `R__view_or_function_name.sql` (use sparingly).
-- Undo scripts only for local/dev if Flyway Teams used; not relied on for prod.
+- No undo scripts are in use; use forward-fix migrations.
 
 ## 4. Migration workflow
 1. Developer creates migration locally.
-2. Run against local Postgres and Testcontainers.
-3. CI runs `flyway migrate` on clean DB + existing DB snapshot.
+2. Run against local PostgreSQL via `npm run migrate`; no Testcontainers setup exists.
+3. CI (future) runs `npm run migrate` on a clean DB; no CI workflow exists yet.
 4. Staging apply before prod.
 5. Prod apply during controlled release window (or automated with checks).
 
 ## 5. Safety rules
 - Add columns nullable/default-safe first; backfill; then enforce NOT NULL.
-- Create indexes concurrently in prod where needed (`CONCURRENTLY` cannot run in transaction; use Flyway non-transactional migration).
+- Create indexes concurrently in prod where needed (`CONCURRENTLY` cannot run in transaction; the current runner wraps migrations in a transaction; `CREATE INDEX CONCURRENTLY` needs a runner enhancement).
 - Avoid long locks on hot tables (journal/audit). Use batched backfills.
 - Never drop/rename critical columns in same release as app dependency removal.
 - For financial tables: additive changes only; no destructive change to posted data.

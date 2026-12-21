@@ -1,57 +1,54 @@
-# BANK APP — Banking Platform (Planning Workspace)
+# BANK APP — Banking Platform
 
-This folder contains the **planning and documentation** deliverables for **BANK APP**, a production-grade, multi-tenant banking platform designed for regulated financial institutions in India.
+This folder contains the BANK APP documentation. The Phase 1 foundation is implemented in the repository root (`app/`, `lib/`, `db/`, `scripts/`, `tests/`); no duplicate project was created.
 
-## Status
+- **Phase:** Phase 1 foundation implemented; 5-portal sandbox built; production readiness pending.
+- **Code:** Existing Next.js 16 / React 19 / TypeScript app with Node.js TypeScript modules, PostgreSQL migrations/RLS, and Vitest tests.
+- **Data:** Synthetic tenants/users only; no real customer data or live banking rails.
+- **Approval gate:** Remaining roadmap phases and production deployment require explicit approval.
 
-- **Phase:** Planning / specification only (Phase 0)
-- **Code:** Not started (no application source, no DB tables, no migrations, no deployment)
-- **Approval gate:** Development begins only after explicit approval of this specification package
+## Implemented portal surfaces
+1. Platform Admin (`/platform`) — tenant provisioning, platform health, platform RBAC.
+2. Bank Admin (`/bank-admin`) — bank setup, products, branding, numbering, settings.
+3. Head Office (`/head-office`) — branches, employees, approvals, ledger, reports, compliance.
+4. Branch (`/branch`) — customers, cash, day operations, services.
+5. Customer Internet Banking (`/customer`) — payments, deposits/loans, cards, statements, profile.
 
-## What this package contains
-
-- `docs/` — complete project documentation (architecture, database, security, compliance, APIs, operations, product, and delivery plan)
-- Cross-referenced specifications for four applications:
-  1. **Head Office Portal** (bank-wide administration)
-  2. **Branch Portal** (branch operations & teller)
-  3. **Customer Banking Portal** (web + mobile-friendly, mobile-first)
-  4. **Platform Administration Portal** (tenant/platform operations)
-
-## Confirmed project decisions (from master prompt)
-
-| Decision | Selection |
+## Stack
+| Layer | Choice |
 |---|---|
-| Platform | Multi-bank (multi-tenant) |
-| Jurisdiction | India |
-| Architecture | Modular monolith initially |
-| Apps | Head Office, Branch, Customer, Platform Admin |
-| Objective | Production-grade |
-| Core DB | PostgreSQL |
-| Dev DB | Local PostgreSQL on Windows |
-| Prod DB | Self-hosted / Neon / Supabase / other approved PostgreSQL |
-| UI | Modern, premium, responsive enterprise banking |
-| Backend | Java + Spring Boot |
-| Frontend | Next.js + React + TypeScript |
-| Migrations | Flyway |
-| Cache | Redis |
-| Deployment | Docker; Kubernetes where justified |
+| Frontend | Next.js 16 App Router + React 19 + TypeScript |
+| Backend | Node.js + TypeScript via Route Handlers and `lib/` modules |
+| Core DB | PostgreSQL with `tenant_id` and RLS |
+| Migrations | `db/migrations/V*.sql` applied by `npm run migrate` |
+| Cache | Optional Redis via `REDIS_URL` with in-memory fallback |
+| Tests | Vitest; live-PG RLS tests opt-in via `RUN_DB_TESTS=1` |
+| Deployment target (future) | Containers/Kubernetes where justified; no artifacts in Phase 1 |
 
-## How to read the docs
+## Documentation index
+Start with [docs/README.md](docs/README.md). Key files:
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [TECH_STACK.md](docs/TECH_STACK.md)
+- [DECISIONS.md](docs/DECISIONS.md)
+- [TASKS.md](docs/TASKS.md)
+- [CHANGELOG.md](docs/CHANGELOG.md)
 
-1. Start with [`docs/README.md`](docs/README.md) for the index and reading order.
-2. Read [`docs/CONTEXT.md`](docs/CONTEXT.md) and [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) for scope.
-3. Read [`docs/DECISIONS.md`](docs/DECISIONS.md) and [`docs/RISK_REGISTER.md`](docs/RISK_REGISTER.md) for confirmed choices, assumptions, open decisions, and risks.
-4. Use domain docs (ledger, RBAC, workflows, compliance, etc.) for implementation-ready detail.
+## Local verification (Windows)
+```powershell
+npm install
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+```
 
-## Non-negotiables (design constraints)
+Database setup requires a local PostgreSQL admin connection string in `POSTGRES_ADMIN_URL`:
+```powershell
+copy .env.example .env.local
+npm run db:setup
+npm run migrate
+npm run seed
+npm run dev
+```
 
-- Strict tenant isolation (every relevant record scoped to a bank/tenant).
-- Financial accuracy: double-entry ledger, immutable posted entries, reversals (never delete/edit posted financial records).
-- PostgreSQL `NUMERIC` for money; account numbers as `VARCHAR`.
-- Idempotent money-movement APIs; concurrency-safe numbering and posting.
-- No regulatory/compliance claims without validation by the participating bank and qualified professionals.
-- AI is advisory only; no autonomous payment authorization or override of regulated decisions.
-
-## Next step
-
-Review the documentation package, resolve items marked **OPEN DECISION** / **EXTERNAL DEPENDENCY** in `docs/DECISIONS.md` and `docs/RISK_REGISTER.md`, then issue explicit approval to begin Phase 1 implementation.
+Phase 1 and the 5-portal sandbox are implemented. Next: close remaining OPEN DECISIONs and work through Phase 2 in `docs/TASKS.md` after approval.

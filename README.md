@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BANK APP
 
-## Getting Started
+Multi-bank digital banking platform built as a single Next.js 16 / React 19 / TypeScript modular monolith with a Node.js TypeScript backend (`app/api` Route Handlers + `lib/` modules) and PostgreSQL.
 
-First, run the development server:
+The current build is a **Phase 1 foundation + 5-portal sandbox** using synthetic data only. It does not include live banking-network integrations or production/regulatory readiness.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Portals
+- `/platform` — Platform Admin
+- `/bank-admin` — Bank Admin (bank owner setup, products, settings)
+- `/head-office` — Head Office
+- `/branch` — Branch
+- `/customer` — Customer Internet Banking
+
+## Windows quick start
+```powershell
+npm install
+copy .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Configure `POSTGRES_ADMIN_URL` in `.env.local` for a local PostgreSQL admin connection, then:
+```powershell
+npm run db:setup
+npm run migrate
+npm run seed
+npm run dev
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Open http://localhost:3000.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app can also run without PostgreSQL in sandbox mode; `/api/health` reports `503 degraded` until a real database is configured and reachable.
 
-## Learn More
+## Verification
+```powershell
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+Optional live PostgreSQL RLS tests:
+```powershell
+$env:RUN_DB_TESTS = "1"
+npm run test
+Remove-Item Env:RUN_DB_TESTS
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Full documentation: [banking-platform/README.md](banking-platform/README.md).

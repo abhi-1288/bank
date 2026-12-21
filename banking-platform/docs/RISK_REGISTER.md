@@ -1,6 +1,6 @@
 # RISK REGISTER
 
-> Planning-phase risk register. Owners are role-based; assign named owners before Phase 1. Status: `Open` unless noted.
+> Current risk register. Owners are role-based; named owners are still needed for remaining phases. Status: `Open` unless noted.
 
 ## Scoring
 - **Likelihood / Impact:** Low / Medium / High / Critical.
@@ -18,7 +18,7 @@
 | R-008 | PII/document leakage | Medium | Critical | Private object storage, encryption, short-lived signed URLs, least privilege, DLP/log masking, audit | Security/Platform | Low | Open |
 | R-009 | Incorrect interest/fees/tax calculation | Medium | High | Versioned product rules, effective-date configs, golden test vectors, approvals, reconciliation | Product/Ledger | Low | Open |
 | R-010 | Integration failures (UPI/IMPS/NEFT/RTGS/KYC) | High | High | Adapter layer, timeouts/retries/circuit breakers, reconciliation, manual fallback, idempotent callbacks | Integrations | Medium | Open |
-| R-011 | Migration/availability issue on PostgreSQL | Medium | High | Flyway discipline, backward-compatible migrations, PITR, tested restores, replication/HA plan | DBA/Infra | Low | Open |
+| R-011 | Migration/availability issue on PostgreSQL | Medium | High | SQL migration runner discipline, backward-compatible migrations, PITR, tested restores, replication/HA plan | DBA/Infra | Low | Open |
 | R-012 | Performance degradation at scale | Medium | Medium | Indexing, partitioning plan for large tables, caching, pagination, load tests, SLOs | Arch/DBA | Medium | Open |
 | R-013 | Inadequate audit trail | Low | High | Append-only audit events, tamper evidence, immutable financial logs, centralized log retention | Security/Compliance | Low | Open |
 | R-014 | Unclear requirements causing rework | High | Medium | This spec, labeled open decisions, phase gates, sign-offs | Product/Arch | Medium | Open |

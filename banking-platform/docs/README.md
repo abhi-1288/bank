@@ -1,6 +1,6 @@
 # BANK APP Documentation Index
 
-> **Status:** Planning/specification only. No source code, schema, migrations, or deployment artifacts are created by this package.
+> **Status:** Phase 1 foundation and the 5-portal sandbox are implemented in the repository root; remaining roadmap items are tracked in `TASKS.md`.
 > **Label convention used across all docs:** `CONFIRMED REQUIREMENT` | `PROPOSED DESIGN` | `ASSUMPTION` | `OPEN DECISION` | `EXTERNAL DEPENDENCY`.
 
 ## Recommended reading order
@@ -28,7 +28,7 @@
 | [DESIGN.md](DESIGN.md) | UI/UX system, app-specific layouts, accessibility, states |
 | [DATABASE.md](DATABASE.md) | Logical/physical model, tenant strategy, RLS, key tables, constraints |
 | [DATABASE_PROVIDERS.md](DATABASE_PROVIDERS.md) | Dev/prod provider options and portability rules |
-| [DATABASE_MIGRATIONS.md](DATABASE_MIGRATIONS.md) | Flyway strategy, versioning, rollout/rollback |
+| [DATABASE_MIGRATIONS.md](DATABASE_MIGRATIONS.md) | SQL migration runner strategy, versioning, rollout/rollback |
 | [DATABASE_ENVIRONMENTS.md](DATABASE_ENVIRONMENTS.md) | Dev/test/staging/prod env config & separation |
 | [DATABASE_BACKUP.md](DATABASE_BACKUP.md) | Backup, PITR, restore, verification |
 | [ACCOUNT_NUMBERING.md](ACCOUNT_NUMBERING.md) | Configurable account-number engine, concurrency, versioning |
@@ -60,8 +60,8 @@
 | [OPERATIONS.md](OPERATIONS.md) | Runbooks, monitoring, SLOs, incident/support |
 | [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md) | Operational backup/restore & DR procedures |
 | [TESTING.md](TESTING.md) | Test strategy, security/perf/financial correctness |
-| [CODING_STANDARDS.md](CODING_STANDARDS.md) | Engineering standards for future implementation |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Docker/K8s, CI/CD, secrets, environments |
+| [CODING_STANDARDS.md](CODING_STANDARDS.md) | Engineering standards for the current Next.js/TypeScript codebase |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Local setup today; Docker/K8s and CI/CD are future targets |
 | [PLAN.md](PLAN.md) | Phased roadmap, gates, dependencies |
 | [TASKS.md](TASKS.md) | Detailed phase tasks and acceptance criteria |
 | [PROMPTS.md](PROMPTS.md) | Prompt/agent usage rules for future work |
@@ -72,7 +72,7 @@
 
 ## Consistency rules
 
-- Money = `NUMERIC` in DB, `BigDecimal` in Java, decimal strings in APIs (never binary float).
+- Money = `NUMERIC` in DB, integer paise with `BigInt` guards in the bank engine, validated decimal strings in APIs (never binary float).
 - Account numbers = `VARCHAR`, generated, immutable after issue (except controlled migration with audit). Product type is stored explicitly.
 - Tenant/bank id is required on all tenant-owned records and enforced at app + DB layers.
 - Posted ledger entries are immutable; corrections are reversals/adjusting entries.

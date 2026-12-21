@@ -21,7 +21,7 @@ Operational runbook companion to [DATABASE_BACKUP.md](DATABASE_BACKUP.md). Cover
 - PostgreSQL: daily base backup + continuous WAL/PITR (prod). See DATABASE_BACKUP.md.
 - Object storage: versioning + bucket replication/backup per provider.
 - Redis: persistence optional; treat as cache. No financial truth.
-- Flyway migrations: versioned in git.
+- `db/migrations/V*.sql`: versioned in git.
 
 ## 5. Recovery decision tree
 1. **Data corruption / bad write** -> stop writes, identify timestamp, PITR restore to isolated env, validate, cutover.
@@ -31,7 +31,7 @@ Operational runbook companion to [DATABASE_BACKUP.md](DATABASE_BACKUP.md). Cover
 
 ## 6. Validation after restore
 - Application health checks pass.
-- Flyway schema version matches expected.
+- `public.schema_migrations` version matches expected.
 - Ledger integrity: journals balanced; `SUM(debits)=SUM(credits)` per tenant/currency.
 - Reconciliation spot checks: account balances vs journal lines.
 - Recent transaction sampling with business ops.

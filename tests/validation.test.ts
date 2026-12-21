@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { loginSchema, queryListSchema, tenantCreateSchema } from "@/lib/validation";
+import {
+  customerCreateSchema,
+  employeeCreateSchema,
+  loginSchema,
+  queryListSchema,
+  tenantCreateSchema,
+} from "@/lib/validation";
 
 describe("request validation", () => {
   it("accepts a valid tenant login", () => {
@@ -40,5 +46,27 @@ describe("request validation", () => {
     const result = queryListSchema.safeParse({ limit: "25", q: "test" });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.limit).toBe(25);
+  });
+
+  it("validates controlled employee and customer creation payloads", () => {
+    const employee = employeeCreateSchema.safeParse({
+      fullName: "New Officer",
+      email: "officer@synthetic.example.invalid",
+      password: "StrongPass1!",
+    });
+    expect(employee.success).toBe(true);
+    if (employee.success) expect(employee.data.roleCode).toBe("Teller");
+
+    const customer = customerCreateSchema.safeParse({
+      fullName: "New Customer",
+      email: "customer@synthetic.example.invalid",
+      password: "StrongPass1!",
+    });
+    expect(customer.success).toBe(true);
+    if (customer.success) expect(customer.data.customerType).toBe("INDIVIDUAL");
+
+    expect(
+      employeeCreateSchema.safeParse({ fullName: "X", email: "bad", password: "short" }).success,
+    ).toBe(false);
   });
 });

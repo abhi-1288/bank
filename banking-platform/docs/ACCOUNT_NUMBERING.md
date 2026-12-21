@@ -77,7 +77,7 @@ commit
 ## 6. Data model
 
 ```sql
--- Illustrative (planning only; not a migration)
+-- Illustrative shape; implemented config is in db/migrations/V002__core_banking.sql
 account_number_series(
   tenant_id uuid,
   series_id uuid,

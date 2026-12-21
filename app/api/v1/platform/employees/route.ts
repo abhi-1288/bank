@@ -1,35 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
-import { badRequest, validationErrors } from "@/lib/http/problem";
-import { queryListSchema } from "@/lib/validation";
+import { badRequest, problem, validationErrors } from "@/lib/http/problem";
+import { createEmployeeIdentity, IdentityCreateError } from "@/lib/identity/create";
+import { employeeCreateSchema, queryListSchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.employee.create");
   if (auth.error) return auth.error;
 
-  const parsed = queryListSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
-  if (!parsed.success) return badRequest("Invalid query.", validationErrors(parsed.error.issues));
+  const parsed = employeeCreateSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("Employee payload is invalid.", validationErrors(parsed.error.issues));
 
-  const { session: s } = auth;
-  const rows = await withTenant(s.tenantId!, async (client) => {
-    const result = await client.query(
-      `SELECT e.employee_id, e.employee_no, e.status, e.joining_date,
-              u.display_name, u.email, u.user_type,
-              d.name AS department, ds.title AS designation, b.name AS branch
-         FROM banking.employees e
-         JOIN banking.users u ON u.tenant_id = e.tenant_id AND u.user_id = e.user_id
-         LEFT JOIN banking.departments d ON d.tenant_id = e.tenant_id AND d.department_id = e.department_id
-         LEFT JOIN banking.designations ds ON ds.tenant_id = e.tenant_id AND ds.designation_id = e.designation_id
-         LEFT JOIN banking.branches b ON b.tenant_id = e.tenant_id AND b.branch_id = e.branch_id
-        WHERE e.tenant_id = $1
-        ORDER BY e.created_at DESC LIMIT $2`,
-      [s.tenantId, parsed.data.limit ?? 25],
-    );
-    return result.rows;
-  });
-
-  return NextResponse.json({ items: rows });
+  try {
+    const result = await createEmployeeIdentity(auth.session, parsed.data);
+    return NextResponse.json(result, { status: 201 });
+  } catch (error) {
+    if (error instanceof IdentityCreateError) {
+      return problem(error.status, error.code, "Employee creation failed", error.message);
+    }
+    throw error;
+  }
 }
 
 export async function GET(request: NextRequest) {

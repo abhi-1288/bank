@@ -1,8 +1,10 @@
-# API SPECIFICATION
+# API
+
+> This is a target API specification. The implemented subset and signed-cookie auth are listed in `TASKS.md` and `CHANGELOG.md`. SPECIFICATION
 
 ## 1. Principles (PROPOSED DESIGN)
 - Style: REST, JSON, versioned under `/api/v1`.
-- Auth: OAuth2/OIDC bearer tokens; tenant resolved from trusted token claims/context.
+- Auth: OAuth2/OIDC bearer tokens (`PROPOSED`; current implementation uses signed session cookies via `jose`); tenant resolved from trusted token claims/context.
 - Money: decimal strings (e.g., `"1000.00"`), never floats. Currency explicit (`INR`).
 - IDs: UUIDs internally; business IDs (customer_no, account_no) as strings.
 - Dates/times: ISO-8601 UTC (`2026-12-20T10:15:30Z`); business date as `YYYY-MM-DD`.
@@ -11,7 +13,7 @@
 - Idempotency: `Idempotency-Key` header required for money-movement and create-like commands that must not duplicate.
 
 ## 2. Security & tenancy
-- Every request authenticated except explicitly public health endpoints.
+- Most endpoints are authenticated; login/signup are public alongside health.
 - `tenant_id` derived from token/domain mapping; client-supplied tenant is ignored for authz.
 - RBAC/ABAC enforced server-side.
 - Audit: actor, tenant, action, resource, IP/device, request/correlation IDs.
@@ -20,7 +22,7 @@
 ## 3. Common headers
 | Header | Use |
 |---|---|
-| `Authorization: Bearer <token>` | Auth |
+| `Authorization: Bearer <token> (`PROPOSED`; current implementation uses a signed session cookie)` | Auth |
 | `Idempotency-Key: <uuid>` | Required for money/critical commands |
 | `X-Correlation-Id` | Optional client correlation; server generates if absent |
 | `X-Request-Id` | Server response |

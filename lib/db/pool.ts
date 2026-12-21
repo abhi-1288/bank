@@ -20,10 +20,16 @@ function createMockPool(): Pool {
   } as unknown as PoolClient;
 
   return {
+    __bankappMock: true,
     query: async <T extends QueryResultRow>() => emptyResult<T>(),
     connect: async () => mockClient,
     end: async () => {},
   } as unknown as Pool;
+}
+
+/** True when no real PostgreSQL pool could be created. Health checks must not report OK in this mode. */
+export function isMockPool(pool: Pool = getPool()): boolean {
+  return (pool as Pool & { __bankappMock?: boolean }).__bankappMock === true;
 }
 
 export function getPool(): Pool {

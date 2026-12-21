@@ -3,7 +3,7 @@
 ## 1. Purpose
 BANK APP is a **production-grade, multi-tenant banking platform** for regulated financial institutions operating in **India** (`CONFIRMED REQUIREMENT`). The platform provides core banking operations, branch/head-office administration, customer digital banking, and platform operations under strict security, compliance, and financial-integrity controls.
 
-This document captures business context and boundaries for planning. It is not an implementation artifact.
+This document captures business context and boundaries; implementation status is tracked in `TASKS.md` and `CHANGELOG.md`.
 
 ## 2. Problem statement
 Small-to-mid and growing banks need a modern, secure, configurable core platform that can:
@@ -30,7 +30,8 @@ Small-to-mid and growing banks need a modern, secure, configurable core platform
 1. **Head Office Portal** — bank-wide admin/config/reporting/risk/compliance.
 2. **Branch Portal** — front office, teller, branch ops, customer servicing.
 3. **Customer Banking Portal** — mobile-first web/mobile-friendly digital banking.
-4. **Platform Administration Portal** — tenant provisioning/config/ops/support; no automatic access to tenant customer financial data.
+4. **Bank Admin Portal** — bank-level product/config administration (`/bank-admin`).
+5. **Platform Administration Portal** — tenant provisioning/config/ops/support; no automatic access to tenant customer financial data.
 
 ## 5. Business boundaries
 - BANK APP is the **system of record** for tenant configuration, customer profiles (as captured), accounts, internal ledger, approvals, audit, and operational workflows (`PROPOSED DESIGN`).
@@ -41,7 +42,7 @@ Small-to-mid and growing banks need a modern, secure, configurable core platform
 - Jurisdiction: India (`CONFIRMED REQUIREMENT`).
 - Core DB: PostgreSQL; money as `NUMERIC`; account numbers as `VARCHAR` (`CONFIRMED REQUIREMENT`).
 - Multi-tenant with strict isolation; shared-infra and dedicated-DB deployment models (`CONFIRMED REQUIREMENT`).
-- Modular monolith initially; Docker, Kubernetes where justified (`CONFIRMED REQUIREMENT`).
+- Modular monolith initially; Containers/Kubernetes are future deployment targets; no container artifacts in Phase 1.
 - No Firestore as core financial ledger (`CONFIRMED REQUIREMENT`).
 - Immutable posted financial records; corrections by reversal (`CONFIRMED REQUIREMENT`).
 - AI advisory only (`CONFIRMED REQUIREMENT`).
@@ -58,7 +59,7 @@ Small-to-mid and growing banks need a modern, secure, configurable core platform
 - Building proprietary UPI/AEPS switch; use authorized partners.
 - Physical hardware (ATMs, POS, cash recyclers) drivers beyond integration interfaces.
 
-## 9. Success criteria (planning)
+## 9. Success criteria (current)
 - Complete, internally consistent documentation set in `banking-platform/docs/`.
 - All ambiguities labeled (confirmed/proposed/assumption/open/external).
 - Implementation-ready specs for data model, ledger, tenancy, RBAC, workflows, APIs, security, and delivery phases.
