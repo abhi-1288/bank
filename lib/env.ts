@@ -31,14 +31,21 @@ function resolveAuthSecret(): string | undefined {
   return ephemeralSecret;
 }
 
+/** Blank environment values must behave like unset values, otherwise defaults
+ * such as SESSION_COOKIE_NAME are silently replaced with an empty string. */
+function normalizeEnv(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  const result: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(source)) {
+    result[key] = value === "" ? undefined : value;
+  }
+  return result;
+}
+
 export function getEnv(): AppEnv {
   if (cached) return cached;
   const parsed = schema.safeParse({
-    ...process.env,
+    ...normalizeEnv(process.env),
     AUTH_SECRET: resolveAuthSecret(),
-    DATABASE_URL: process.env.DATABASE_URL || undefined,
-    REDIS_URL: process.env.REDIS_URL || undefined,
-    POSTGRES_ADMIN_URL: process.env.POSTGRES_ADMIN_URL || undefined,
   });
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");

@@ -3,14 +3,17 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
+import { ArrowRight, CheckCircle2, LockKeyhole, Mail, Phone, UserRound, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/feedback";
 import { cn } from "@/lib/utils";
+import { passwordPolicyResult, isStrongPassword, passwordPolicyProgress } from "@/lib/auth/password-policy";
+import { describeApiError } from "@/lib/http/client-error";
 
 export function SignupForm() {
   const router = useRouter();
+  // Initialize contactMode on client only to avoid hydration mismatch
   const [contactMode, setContactMode] = useState<"email" | "mobile">("email");
   const [displayName, setDisplayName] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -18,6 +21,15 @@ export function SignupForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const passwordRules = passwordPolicyResult(password);
+  const requirements = [
+    { label: "At least 10 characters", met: passwordRules[0].met },
+    { label: "One lowercase letter", met: passwordRules[2].met },
+    { label: "One uppercase letter", met: passwordRules[3].met },
+    { label: "One number", met: passwordRules[4].met },
+    { label: "One symbol", met: passwordRules[5].met },
+  ];
+  const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -25,6 +37,11 @@ export function SignupForm() {
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
+      return;
+    }
+
+    if (!isStrongPassword(password)) {
+      setError("Password does not meet requirements. Please see the criteria below.");
       return;
     }
 
@@ -41,13 +58,13 @@ export function SignupForm() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(data.detail ?? data.title ?? "Sign up failed. Check your details and try again.");
+        setError(describeApiError(data, `Sign up failed (HTTP ${response.status}).`));
         return;
       }
       router.push(data.redirectTo ?? "/bank-admin/setup");
       router.refresh();
-    } catch {
-      setError("Unable to reach the server. Please try again.");
+    } catch (cause) {
+      setError(describeApiError(null, `Unable to reach the server: ${cause instanceof Error ? cause.message : String(cause)}`));
     } finally {
       setLoading(false);
     }
@@ -57,7 +74,7 @@ export function SignupForm() {
     <form onSubmit={submit} className="space-y-5">
       {error ? (
         <Alert tone="danger" title="Sign up failed">
-          {error}
+          <span className="block whitespace-pre-wrap break-words font-mono text-xs">{error}</span>
         </Alert>
       ) : null}
 
@@ -139,7 +156,38 @@ export function SignupForm() {
         </Field>
       </div>
 
-      <Field label="Password" htmlFor="password" hint="Minimum 8 characters">
+      <div className="border-t border-line pt-4" aria-live="polite">
+        <div className="mb-2 flex items-center justify-between">
+          <h4 className="text-sm font-semibold text-ink">Password requirements</h4>
+          <span className="text-xs font-semibold text-muted">
+            {requirements.filter((requirement) => requirement.met).length} of {requirements.length} met
+          </span>
+        </div>
+        <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={passwordPolicyProgress(password)} aria-valuemin={0} aria-valuemax={100}>
+          <div
+            className={cn("h-full rounded-full transition-all", isStrongPassword(password) ? "bg-emerald-500" : "bg-brand")}
+            style={{ width: `${passwordPolicyProgress(password)}%` }}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {requirements.map((requirement) => (
+            <div
+              key={requirement.label}
+              className={cn(
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
+                requirement.met
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-red-200 bg-red-50 text-red-700",
+              )}
+            >
+              {requirement.met ? <CheckCircle2 className="size-4 shrink-0" aria-hidden /> : <XCircle className="size-4 shrink-0" aria-hidden />}
+              <span>{requirement.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <Field label="Password" htmlFor="password">
         <div className="relative">
           <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
           <Input
@@ -156,20 +204,31 @@ export function SignupForm() {
         </div>
       </Field>
 
-      <Field label="Confirm password" htmlFor="confirmPassword">
+      <Field
+        label="Confirm password"
+        htmlFor="confirmPassword"
+        hint={passwordsMismatch ? "Passwords do not match." : undefined}
+      >
         <div className="relative">
           <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
           <Input
             id="confirmPassword"
             type="password"
-            className="pl-10"
+            className={cn("pl-10", passwordsMismatch && "border-red-400 focus:border-red-500 focus:ring-red-500")}
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             autoComplete="new-password"
             minLength={8}
             maxLength={200}
+            aria-invalid={passwordsMismatch}
+            aria-describedby={passwordsMismatch ? "confirm-password-error" : undefined}
             required
           />
+          {passwordsMismatch ? (
+            <p id="confirm-password-error" className="mt-1.5 text-xs font-medium text-red-600" role="alert">
+              Passwords do not match.
+            </p>
+          ) : null}
         </div>
       </Field>
 

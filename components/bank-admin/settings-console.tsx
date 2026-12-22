@@ -1,114 +1,66 @@
-"use client";
-
-import { useState } from "react";
+import Link from "next/link";
+import { Clock3, Database } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
-import type { ApprovalWorkflowRule, BankTenant } from "@/lib/bank-engine/types";
+import { formatDateTime } from "@/lib/format";
 
-export function BankSettingsConsole() {
-  const { data, loading, mutate } = useSandboxData<{
-    tenant: BankTenant;
-    workflowRules: ApprovalWorkflowRule[];
-  }>();
-  const [branchPrefixDigits, setBranchPrefixDigits] = useState(3);
-  const [productCodeDigits, setProductCodeDigits] = useState(2);
-  const [internalPrefix, setInternalPrefix] = useState("00");
-  const [sequenceDigits, setSequenceDigits] = useState(6);
+interface NumberingConfig {
+  version: number;
+  branch_prefix_digits: number;
+  product_code_digits: number;
+  internal_prefix: string;
+  sequence_digits: number;
+  updated_by: string;
+  updatedAt: string;
+}
 
-  if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
-
-  const preview = `${"056".padStart(branchPrefixDigits, "0")}${"01".padStart(productCodeDigits, "0")}${internalPrefix}${"564".padStart(sequenceDigits, "0")}`;
-
-  async function saveNumbering(e: React.FormEvent) {
-    e.preventDefault();
-    await mutate(
-      "bank.updateNumbering",
-      { branchPrefixDigits, productCodeDigits, internalPrefix, sequenceDigits },
-      "Account numbering format updated",
-    );
-  }
-
+export function BankSettingsConsole({ numbering }: { numbering: NumberingConfig | null }) {
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader
-          title="Configurable account-number generation engine"
-          subtitle={`Active version v${data.tenant.numberingFormat.version} · stored as string preserving leading zeros`}
-        />
-        <CardBody>
-          <form onSubmit={saveNumbering} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Branch prefix digits" htmlFor="brDig">
-              <Input id="brDig" type="number" min={2} max={5} value={branchPrefixDigits} onChange={(e) => setBranchPrefixDigits(Number(e.target.value))} />
-            </Field>
-            <Field label="Product code digits" htmlFor="prDig">
-              <Input id="prDig" type="number" min={2} max={4} value={productCodeDigits} onChange={(e) => setProductCodeDigits(Number(e.target.value))} />
-            </Field>
-            <Field label="Internal digits" htmlFor="intPref">
-              <Input id="intPref" value={internalPrefix} onChange={(e) => setInternalPrefix(e.target.value.replace(/\D/g, "").slice(0, 4))} />
-            </Field>
-            <Field label="Sequence digits" htmlFor="seqDig">
-              <Input id="seqDig" type="number" min={4} max={10} value={sequenceDigits} onChange={(e) => setSequenceDigits(Number(e.target.value))} />
-            </Field>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4 sm:col-span-2 lg:col-span-4">
-              <div>
-                <p className="text-xs text-muted">Sample generated account number</p>
-                <p className="mt-1 font-mono text-lg font-semibold tracking-wider text-ink">{preview}</p>
-              </div>
-              <Button type="submit" size="sm">Save format version</Button>
-            </div>
-          </form>
-        </CardBody>
-      </Card>
+    <div className="space-y-5">
+      <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning/10 px-4 py-3">
+        <Clock3 className="mt-0.5 size-4 shrink-0 text-warning" />
+        <p className="text-sm text-ink">
+          <strong>Phase C — numbering format and maker-checker workflow rule editing not yet implemented.</strong> The active account-numbering
+          configuration below is read from PostgreSQL (<code className="mx-1 font-mono text-xs">public.account_number_configs</code>);
+          no save or toggle controls are shown.
+        </p>
+      </div>
 
       <Card>
         <CardHeader
-          title="Maker-checker approval workflow rules"
-          subtitle="Configure levels, SLA hours, and enable/disable per banking operation"
+          title="Active account-number generation format"
+          subtitle="Stored during bank setup; versioned editing is scheduled for Phase C"
+          action={<span className="flex items-center gap-1.5 text-[11px] font-semibold text-muted"><Database className="size-3.5" /> POSTGRESQL</span>}
         />
-        <div className="scroll-thin overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs text-muted">
-                <th className="px-5 py-3 font-medium">Action Type</th>
-                <th className="px-5 py-3 font-medium">Checker Role</th>
-                <th className="px-5 py-3 font-medium text-right">Levels</th>
-                <th className="px-5 py-3 font-medium text-right">SLA (hrs)</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 font-medium text-right">Toggle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.workflowRules.map((w) => (
-                <tr key={w.id} className="border-b border-line/70 last:border-0">
-                  <td className="px-5 py-3 font-mono text-xs font-semibold text-ink">{w.actionType}</td>
-                  <td className="px-5 py-3 text-xs text-muted">{w.checkerRole}</td>
-                  <td className="px-5 py-3 text-right tabular text-xs text-ink">{w.levelsRequired}</td>
-                  <td className="px-5 py-3 text-right tabular text-xs text-ink">{w.slaHours}h</td>
-                  <td className="px-5 py-3"><StatusBadge status={w.enabled ? "ACTIVE" : "SUSPENDED"} /></td>
-                  <td className="px-5 py-3 text-right">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        mutate(
-                          "bank.updateWorkflowRule",
-                          { id: w.id, enabled: !w.enabled },
-                          `${w.actionType} ${w.enabled ? "disabled" : "enabled"}`,
-                        )
-                      }
-                    >
-                      {w.enabled ? "Disable" : "Enable"}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {numbering ? (
+          <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <ConfigItem label="Format version" value={`v${numbering.version}`} />
+            <ConfigItem label="Branch prefix digits" value={numbering.branch_prefix_digits} />
+            <ConfigItem label="Product code digits" value={numbering.product_code_digits} />
+            <ConfigItem label="Internal prefix" value={numbering.internal_prefix} />
+            <ConfigItem label="Sequence digits" value={numbering.sequence_digits} />
+            <ConfigItem label="Last updated by" value={numbering.updated_by} />
+            <ConfigItem label="Last updated at" value={formatDateTime(numbering.updatedAt)} />
+            <ConfigItem label="Implementation status" value={<StatusBadge status="NOT_IMPLEMENTED" />} />
+          </CardBody>
+        ) : (
+          <CardBody>
+            <p className="text-sm text-muted">No account numbering configuration has been persisted for this bank yet.</p>
+          </CardBody>
+        )}
       </Card>
+      <Link href="/bank-admin" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline">
+        Return to Bank Admin overview
+      </Link>
+    </div>
+  );
+}
+
+function ConfigItem({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface2/40 px-4 py-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</p>
+      <div className="mt-1 text-base font-semibold text-ink">{value}</div>
     </div>
   );
 }

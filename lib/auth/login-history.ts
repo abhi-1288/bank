@@ -1,5 +1,4 @@
 import type { Session } from "@/lib/auth/session";
-import { getStore } from "@/lib/bank-engine/store";
 import { query, withTenant } from "@/lib/db/pool";
 
 const LOGIN_ACTIONS = ["AUTH.LOGIN", "AUTH.LOGIN.FAILED"] as const;
@@ -45,21 +44,6 @@ function fromAudit(row: {
 }
 
 export async function getLoginHistory(session: Session): Promise<LoginHistoryItem[]> {
-  if (session.mode === "SANDBOX") {
-    const uid = session.userId ?? session.platformUserId;
-    return getStore()
-      .sessions.filter((s) => s.userId === uid)
-      .map((s) => ({
-        eventId: s.sessionId,
-        occurredAt: s.lastSeenAt,
-        portal: s.portal,
-        outcome: s.revoked ? "FAILED" : "SUCCESS",
-        deviceLabel: s.deviceLabel,
-        ipHash: null,
-        userAgentHash: null,
-      }));
-  }
-
   if (session.kind === "PLATFORM") {
     const result = await query<{
       event_id: string;

@@ -2,15 +2,12 @@ import "server-only";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { getCurrentSession, getRequestSession, type Session } from "@/lib/auth/session";
-import { hasPermission, permissionsForRoles, type Portal } from "@/lib/rbac/permissions";
+import { hasPermission, type Portal } from "@/lib/rbac/permissions";
 import { withTenant } from "@/lib/db/pool";
 import { forbidden, unauthorized, type Problem } from "@/lib/http/problem";
 
 /** Permissions are read from the database in Postgres mode, or role templates in Sandbox mode. */
 export async function loadPermissions(session: Session): Promise<string[]> {
-  if (session.mode === "SANDBOX") {
-    return permissionsForRoles(session.roleCodes);
-  }
   if (session.kind === "PLATFORM") {
     if (!session.roleCodes.length) return [];
     return queryPlatformPermissions(session.platformUserId!);
@@ -67,5 +64,4 @@ export async function authorizeApi(request: NextRequest, permission?: string): P
   return { session, permissions };
 }
 
-export { permissionsForRoles };
 export type { Problem };

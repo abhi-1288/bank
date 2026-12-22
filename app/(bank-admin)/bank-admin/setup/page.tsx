@@ -5,7 +5,8 @@ import { requirePageSession } from "@/lib/auth/access";
 import { BankSetupWizard } from "@/components/bank-admin/bank-setup-wizard";
 
 export default async function BankSetupPage() {
-  const session = await requirePageSession("BANK_ADMIN");
+  const session = await requirePageSession();
+  if (session.kind !== "PLATFORM") redirect("/bank-admin");
   if (session.tenantId) {
     redirect("/bank-admin");
   }

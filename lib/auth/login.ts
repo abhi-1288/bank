@@ -53,7 +53,7 @@ export async function authenticate(input: {
   tenantCode?: string;
   ip?: string;
   userAgent?: string;
-}): Promise<{ cookie: string; portal: Portal; displayName: string; tenantCode: string | null }> {
+}): Promise<{ cookie: string; portal: Portal; displayName: string; tenantCode: string | null; platformUserId?: string }> {
   const rate = await rateLimit(`auth:login:${input.ip ?? "unknown"}:${input.email}`, 10, 300);
   if (!rate.allowed) throw new LoginError("RATE_LIMITED", 429, "Too many login attempts. Try again later.");
   const { maxFailures, lockMinutes } = lockoutConfig();
@@ -110,7 +110,7 @@ export async function authenticate(input: {
       action: "AUTH.LOGIN",
       payload: { portal: input.portal, ...context },
     });
-    return { cookie, portal: "PLATFORM", displayName: user.display_name, tenantCode: null };
+    return { cookie, portal: "PLATFORM", displayName: user.display_name, tenantCode: null, platformUserId: user.platform_user_id };
   }
 
   const userType = userTypeForPortal(input.portal);

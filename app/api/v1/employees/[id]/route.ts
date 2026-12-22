@@ -1,57 +1,84 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
-import { z } from "zod";
-import { updateEmployeeIdentity, transferEmployeeIdentity, promoteEmployeeIdentity, listEmployeeTransfers } from "@/lib/identity/manage";
-import { employeeUpdateSchema, employeeTransferSchema, employeePromotionSchema, employeeStatusSchema, resourceIdSchema } from "@/lib/validation";
+import { getEmployeeDetails, promoteEmployee, transferEmployee, updateEmployee } from "@/lib/bank-admin/employees";
+import { badRequest, validationErrors } from "@/lib/http/problem";
+import { serviceErrorResponse } from "@/lib/http/service-error";
+import {
+  employeePromotionSchema,
+  employeeTransferSchema,
+  employeeUpdateSchema,
+  uuidSchema,
+} from "@/lib/validation";
 
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeApi(request);
+type Context = { params: Promise<{ id: string }> };
+
+export async function GET(request: NextRequest, context: Context) {
+  const auth = await authorizeApi(request, "tenant.employee.read");
   if (auth.error) return auth.error;
   const { id } = await context.params;
-  const employees = await listEmployeeTransfers(auth.session, id);
-  return NextResponse.json({ id, transfers: employees });
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return badRequest("Invalid employee id.");
+  try {
+    const details = await getEmployeeDetails(auth.session.tenantId!, parsedId.data);
+    return NextResponse.json({ id: parsedId.data, transfers: details.transfers, employee: details.employee });
+  } catch (error) {
+    return serviceErrorResponse(error, "Unable to load employee");
+  }
 }
 
-export async function PUT(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeApi(request);
+export async function PUT(request: NextRequest, context: Context) {
+  const auth = await authorizeApi(request, "tenant.employee.update");
   if (auth.error) return auth.error;
   const { id } = await context.params;
-  const body = await request.json();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Request body must be valid JSON.");
+  }
   const result = employeeUpdateSchema.safeParse(body);
-  if (!result.success) {
-    return NextResponse.json(
-      { error: "VALIDATION_FAILED", issues: result.error.issues },
-      { status: 400 }
-    );
+  if (!result.success) return badRequest("Employee details are invalid.", validationErrors(result.error.issues));
+  try {
+    const updated = await updateEmployee(auth.session, id, result.data);
+    return NextResponse.json({ ok: true, employee: updated.employee });
+  } catch (error) {
+    return serviceErrorResponse(error, "Unable to update employee");
   }
-  const { fullName, email, roleCode, branchId, department, designation, status } = result.data;
-  const updated = await updateEmployeeIdentity(auth.session, id, { fullName, email, roleCode, branchId, department, designation, status });
-  return NextResponse.json({ ok: true, employee: updated.employee });
 }
 
-export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeApi(request);
-  if (auth.error) return auth.error;
+export async function PATCH(request: NextRequest, context: Context) {
   const { id } = await context.params;
-  return NextResponse.json({ error: "NOT_IMPLEMENTED" }, { status: 501 });
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Request body must be valid JSON.");
+  }
+  const transfer = employeeTransferSchema.safeParse(body);
+  if (transfer.success) {
+    const auth = await authorizeApi(request, "tenant.employee.transfer");
+    if (auth.error) return auth.error;
+    try {
+      const result = await transferEmployee(auth.session, id, transfer.data);
+      return NextResponse.json({ ok: true, employee: result.employee, transfer: result.transfer });
+    } catch (error) {
+      return serviceErrorResponse(error, "Unable to transfer employee");
+    }
+  }
+  const promotion = employeePromotionSchema.safeParse(body);
+  if (promotion.success) {
+    const auth = await authorizeApi(request, "tenant.employee.promote");
+    if (auth.error) return auth.error;
+    try {
+      const result = await promoteEmployee(auth.session, id, promotion.data);
+      return NextResponse.json({ ok: true, employee: result.employee, promotion: result.promotion });
+    } catch (error) {
+      return serviceErrorResponse(error, "Unable to promote employee");
+    }
+  }
+  return badRequest("Provide valid transfer or promotion details.");
 }
 
-export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeApi(request);
-  if (auth.error) return auth.error;
-  const { id } = await context.params;
-  const body = await request.json();
-  const result = employeeTransferSchema.safeParse(body);
-  if (result.success) {
-    const { toBranchId, reason } = result.data;
-    const transferred = await transferEmployeeIdentity(auth.session, id, { toBranchId, reason });
-    return NextResponse.json({ ok: true, employee: transferred.employee, transfer: transferred.transfer });
-  }
-  const result2 = employeePromotionSchema.safeParse(body);
-  if (result2.success) {
-    const { toDesignation, toRoleCode, reason } = result2.data;
-    const promoted = await promoteEmployeeIdentity(auth.session, id, { toDesignation, toRoleCode, reason });
-    return NextResponse.json({ ok: true, employee: promoted.employee, promotion: promoted.promotion });
-  }
-  return NextResponse.json({ error: "VALIDATION_FAILED" }, { status: 400 });
+export async function DELETE() {
+  return badRequest("Employee deletion is not supported. Suspend or terminate the employee instead.");
 }

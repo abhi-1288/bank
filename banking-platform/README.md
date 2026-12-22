@@ -2,9 +2,9 @@
 
 This folder contains the BANK APP documentation. The Phase 1 foundation is implemented in the repository root (`app/`, `lib/`, `db/`, `scripts/`, `tests/`); no duplicate project was created.
 
-- **Phase:** Phase 1 foundation implemented; 5-portal sandbox built; production readiness pending.
+- **Phase:** PostgreSQL persistence foundation; migration of five-portal workflows remains incomplete.
 - **Code:** Existing Next.js 16 / React 19 / TypeScript app with Node.js TypeScript modules, PostgreSQL migrations/RLS, and Vitest tests.
-- **Data:** Synthetic tenants/users only; no real customer data or live banking rails.
+- **Data:** No synthetic/demo database seed rows or in-memory business-data fallback. PostgreSQL is required for persistent workflows.
 - **Approval gate:** Remaining roadmap phases and production deployment require explicit approval.
 
 ## Implemented portal surfaces
@@ -47,8 +47,7 @@ Database setup requires a local PostgreSQL admin connection string in `POSTGRES_
 copy .env.example .env.local
 npm run db:setup
 npm run migrate
-npm run seed
 npm run dev
 ```
 
-Phase 1 and the 5-portal sandbox are implemented. Next: close remaining OPEN DECISIONs and work through Phase 2 in `docs/TASKS.md` after approval.
+The former seed command has been removed. Bank-owner registration/setup and the legacy aggregate sandbox actions return `503` until their PostgreSQL repositories are implemented. See [docs/TASKS.md](docs/TASKS.md) for exact coverage and remaining work.

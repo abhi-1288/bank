@@ -114,20 +114,65 @@ export const queryListSchema = z.object({
   q: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   cursor: z.string().trim().max(200).optional(),
+  ifsc: z.string().trim().max(11).optional(),
+  accountNo: z.string().trim().max(20).optional(),
 });
 
 export const uuidSchema = z.string().uuid();
 
+const isoDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), "Invalid calendar date");
+
+export const BRANCH_STATUSES = ["DRAFT", "ACTIVE", "SUSPENDED", "CLOSED"] as const;
+export const branchStatusSchema = z.enum(BRANCH_STATUSES);
+
+export const branchCreateSchema = z.object({
+  name: z.string().trim().min(2).max(140),
+  branchCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,12}$/, "Branch code must be 2–12 letters or digits"),
+  ifsc: z.string().trim().toUpperCase().regex(IFSC_REGEX, "IFSC must be 11 characters: 4 letters, '0', then 6 letters/digits"),
+  address: z.string().trim().min(4).max(300).optional().or(z.literal("")),
+  city: z.string().trim().min(2).max(80),
+  state: z.string().trim().min(2).max(80).optional().or(z.literal("")),
+  pinCode: z.string().trim().min(4).max(12).optional().or(z.literal("")),
+  contactPhone: z.string().trim().min(7).max(24).optional().or(z.literal("")),
+  contactEmail: z.string().trim().toLowerCase().email().max(254).optional().or(z.literal("")),
+  openingDate: isoDateSchema.optional().or(z.literal("")),
+  managerName: z.string().trim().min(2).max(120).optional().or(z.literal("")),
+  managerUserId: uuidSchema.optional(),
+  status: branchStatusSchema.default("ACTIVE"),
+});
+
+export const branchUpdateSchema = branchCreateSchema
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: "At least one field must be updated." });
+
+export const branchManagerSchema = z
+  .object({
+    managerName: z.string().trim().min(2).max(120).optional().or(z.literal("")),
+    managerUserId: uuidSchema.optional(),
+  })
+  .refine((value) => Boolean(value.managerName || value.managerUserId), {
+    message: "Select an employee or enter a manager name.",
+    path: ["managerUserId"],
+  });
+
 export const employeeCreateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().toLowerCase().email().max(254),
-  mobile: z.string().trim().min(10).max(15).optional(),
-  employeeNo: z.string().trim().min(2).max(40).optional(),
-  branchId: uuidSchema.optional(),
-  department: z.string().trim().min(2).max(120).optional(),
-  designation: z.string().trim().min(2).max(160).optional(),
+  mobile: z.string().trim().min(10).max(15).optional().or(z.literal("")),
+  employeeNo: z.string().trim().min(2).max(40).optional().or(z.literal("")),
+  branchId: uuidSchema.optional().or(z.literal("")),
+  department: z.string().trim().min(2).max(120).optional().or(z.literal("")),
+  designation: z.string().trim().min(2).max(160).optional().or(z.literal("")),
   roleCode: z.string().trim().min(2).max(64).default("Teller"),
+  roleCodes: z.array(z.string().trim().min(2).max(64)).min(1).optional(),
   password: createPasswordSchema,
+  signatureSerialNo: z.string().trim().min(2).max(64).optional().or(z.literal("")),
+  joiningDate: isoDateSchema.optional().or(z.literal("")),
+  status: z.enum(["INVITED", "ACTIVE"]).default("ACTIVE"),
 });
 
 export const customerCreateSchema = z.object({
@@ -146,10 +191,14 @@ export const employeeUpdateSchema = z
   .object({
     fullName: z.string().trim().min(2).max(120).optional(),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
+    mobile: z.string().trim().min(10).max(15).optional().or(z.literal("")),
     roleCode: z.string().trim().min(2).max(64).optional(),
+    roleCodes: z.array(z.string().trim().min(2).max(64)).min(1).optional(),
     branchId: uuidSchema.optional(),
     department: z.string().trim().min(2).max(120).optional(),
     designation: z.string().trim().min(2).max(160).optional(),
+    signatureSerialNo: z.string().trim().min(2).max(64).optional().or(z.literal("")),
+    joiningDate: isoDateSchema.optional(),
     status: employeeStatusSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: "At least one field must be updated." });

@@ -1,46 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
-import { applySessionCookie, createSandboxSession } from "@/lib/auth/session";
-import { registerBankOwner } from "@/lib/bank-engine/store";
+import { applySessionCookie } from "@/lib/auth/session";
+import { SignupError, signupPlatformAdmin } from "@/lib/auth/signup";
+import { isDbUnavailableError } from "@/lib/db/pool";
 import { badRequest, problem, validationErrors } from "@/lib/http/problem";
 import { signupSchema } from "@/lib/validation";
 
+/** Creates the first Platform Admin account. Bank and employee records are
+ * provisioned later through their authenticated onboarding workflows. */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const parsed = signupSchema.safeParse(body);
+  if (!parsed.success) return badRequest("Signup details are invalid.", validationErrors(parsed.error.issues));
 
-  if (!parsed.success) {
-    return badRequest("Please enter valid signup details.", validationErrors(parsed.error.issues));
+  const identifier = (parsed.data.email ?? parsed.data.identifier ?? "").trim().toLowerCase();
+  if (!identifier.includes("@")) {
+    return badRequest("PostgreSQL signup requires an email address.");
   }
 
-  const identifier = (parsed.data.identifier ?? parsed.data.email ?? "").trim();
-
   try {
-    const user = registerBankOwner({
-      fullName: parsed.data.displayName,
-      identifier,
+    const result = await signupPlatformAdmin({
+      email: identifier,
       password: parsed.data.password,
+      displayName: parsed.data.displayName,
+      ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+      userAgent: request.headers.get("user-agent") ?? undefined,
     });
-
-    const cookie = createSandboxSession({
-      userId: user.id,
-      portal: "BANK_ADMIN",
-      bankId: null,
-      deviceLabel: request.headers.get("user-agent")?.slice(0, 60) || "Web Browser",
-    });
-
-    const response = NextResponse.json(
-      {
-        redirectTo: "/bank-admin/setup",
-        displayName: user.displayName,
-        portal: "BANK_ADMIN",
-        onboardingComplete: false,
-      },
-      { status: 201 },
-    );
-    applySessionCookie(response, cookie);
+    const response = NextResponse.json({ redirectTo: "/bank-admin/setup", displayName: result.displayName }, { status: 201 });
+    applySessionCookie(response, result.cookie);
     return response;
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "Signup failed.";
-    return problem(400, "SIGNUP_FAILED", "Signup failed", msg);
+    if (error instanceof SignupError) {
+      return problem(error.status, error.code, "Signup failed", error.message);
+    }
+    if (isDbUnavailableError(error)) {
+      return problem(503, "DATABASE_UNAVAILABLE", "Signup unavailable", "Persistent signup requires a reachable PostgreSQL database.");
+    }
+    throw error;
   }
 }

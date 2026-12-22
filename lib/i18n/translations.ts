@@ -3,7 +3,7 @@ export type Locale = "en" | "hi";
 const en = {
   appName: "BANK APP",
   tagline: "Multi-bank digital banking platform",
-  sandboxNotice: "Sandbox environment · synthetic data only · not connected to real banking rails",
+  sandboxNotice: "Local development environment · live PostgreSQL tenant data · not connected to external banking rails",
   portals: {
     PLATFORM: "Platform Admin",
     BANK_ADMIN: "Bank Admin",
@@ -101,7 +101,7 @@ const en = {
 const hi: typeof en = {
   appName: "बैंक ऐप",
   tagline: "मल्टी-बैंक डिजिटल बैंकिंग प्लेटफ़ॉर्म",
-  sandboxNotice: "सैंडबॉक्स वातावरण · केवल सिंथेटिक डेटा · वास्तविक बैंकिंग नेटवर्क से जुड़ा नहीं",
+  sandboxNotice: "स्थानीय विकास वातावरण · लाइव PostgreSQL डेटा · बाहरी बैंकिंग नेटवर्क से जुड़ा नहीं",
   portals: {
     PLATFORM: "प्लेटफ़ॉर्म एडमिन",
     BANK_ADMIN: "बैंक एडमिन",

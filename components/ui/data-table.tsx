@@ -8,7 +8,7 @@ export interface Column<T> {
   align?: "left" | "right";
 }
 
-export function DataTable<T extends { [key: string]: unknown }>({
+export function DataTable<T extends object>({
   columns,
   rows,
   empty = "No records found.",

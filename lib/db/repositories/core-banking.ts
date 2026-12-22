@@ -5,7 +5,7 @@ import { assertBalancedJournal, formatAccountNumber } from "@/lib/bank-engine/ma
 
 export interface DbStatus {
   postgresConnected: boolean;
-  mode: "postgresql" | "sandbox-fallback";
+  mode: "postgresql" | "unavailable";
   detail: string;
 }
 
@@ -13,7 +13,7 @@ export async function checkPostgresStatus(): Promise<DbStatus> {
   if (!process.env.DATABASE_URL) {
     return {
       postgresConnected: false,
-      mode: "sandbox-fallback",
+      mode: "unavailable",
       detail: "DATABASE_URL is not configured in this environment.",
     };
   }
@@ -28,13 +28,13 @@ export async function checkPostgresStatus(): Promise<DbStatus> {
     if (isDbUnavailableError(err)) {
       return {
         postgresConnected: false,
-        mode: "sandbox-fallback",
+        mode: "unavailable",
         detail: "Configured PostgreSQL host is unreachable.",
       };
     }
     return {
       postgresConnected: false,
-      mode: "sandbox-fallback",
+      mode: "unavailable",
       detail: "PostgreSQL connection check failed.",
     };
   }

@@ -46,7 +46,7 @@ export const PORTAL_META: Record<
     label: "Bank Admin",
     short: "Bank Admin",
     base: "/bank-admin",
-    description: "Branding, product catalog, account numbering, RBAC, and workflow rules.",
+    description: "Live PostgreSQL overview, branches, employees, products, RBAC, and audit log.",
   },
   HEAD_OFFICE: {
     label: "Head Office",
@@ -77,8 +77,14 @@ export const NAV_ITEMS: Record<Portal, NavItem[]> = {
   ],
   BANK_ADMIN: [
     { label: "Overview", labelKey: "overview", href: "/bank-admin", icon: "dashboard" },
-    { label: "Products", labelKey: "products", href: "/bank-admin/products", icon: "layers" },
-    { label: "Numbering & Rules", labelKey: "workflows", href: "/bank-admin/settings", icon: "settings" },
+    { label: "Branches", href: "/bank-admin/branches", icon: "building", permission: "tenant.branch.read" },
+    { label: "Employees", href: "/bank-admin/employees", icon: "users", permission: "tenant.employee.read" },
+    { label: "Products", labelKey: "products", href: "/bank-admin/products", icon: "layers", permission: "tenant.product.manage" },
+    { label: "Numbering & Rules", labelKey: "workflows", href: "/bank-admin/settings", icon: "settings", permission: "tenant.workflow.manage" },
+    { label: "Customers", href: "/bank-admin/customers", icon: "user", permission: "tenant.customer.read" },
+    { label: "Approvals", href: "/bank-admin/approvals", icon: "checkSquare", permission: "tenant.workflow.manage" },
+    { label: "Audit Log", href: "/bank-admin/audit", icon: "file", permission: "audit.read" },
+    { label: "Roles & Access", href: "/bank-admin/access", icon: "shield", permission: "tenant.role.read" },
     { label: "API Docs", labelKey: "apiDocs", href: "/api-docs", icon: "code" },
   ],
   HEAD_OFFICE: [

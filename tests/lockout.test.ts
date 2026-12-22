@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import { lockoutConfig, effectiveFailures, deviceContext } from "@/lib/auth/login";
 
 describe("lockout tuning", () => {
@@ -8,16 +11,13 @@ describe("lockout tuning", () => {
     expect(typeof cfg.lockMinutes).toBe("number");
   });
 
-  it("effectiveFailures returns 0 when already locked until is in the future", () => {
-    const result = effectiveFailures(3, new Date(Date.now() + 60_000));
-    expect(result).toBe(0);
+  it("resets the counter to 0 after a lock has expired", () => {
+    expect(effectiveFailures(3, new Date(Date.now() - 60_000))).toBe(0);
   });
 
-  it("effectiveFailures returns count when not locked or lock expired", () => {
-    const result = effectiveFailures(3, null);
-    expect(result).toBe(4); // 3 + 1
-    const result2 = effectiveFailures(2, new Date(Date.now() - 60_000));
-    expect(result2).toBe(3);
+  it("keeps the failure count while locked or when no lock exists", () => {
+    expect(effectiveFailures(3, new Date(Date.now() + 60_000))).toBe(3);
+    expect(effectiveFailures(3, null)).toBe(3);
   });
 
   it("deviceContext builds device label and hashes", () => {

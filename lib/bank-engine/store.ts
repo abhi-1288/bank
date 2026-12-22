@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createInitialSeedState, createZeroBalanceLedgerForBank } from "@/lib/bank-engine/seed";
+import { createZeroBalanceLedgerForBank } from "@/lib/bank-engine/seed";
 import { hashSecret, normalizeIdentifier, verifySecret } from "@/lib/bank-engine/crypto";
 import {
   assertBalancedJournal,
@@ -31,15 +31,17 @@ import type {
   SandboxUser,
 } from "@/lib/bank-engine/types";
 
-declare global {
-  var __bankAppSandboxStore: BankAppStoreState | undefined;
+export class PersistenceRequiredError extends Error {
+  readonly code = "PERSISTENCE_REQUIRED";
+
+  constructor() {
+    super("This legacy in-memory workflow is disabled. Use a PostgreSQL-backed repository.");
+    this.name = "PersistenceRequiredError";
+  }
 }
 
 export function getStore(): BankAppStoreState {
-  if (!global.__bankAppSandboxStore) {
-    global.__bankAppSandboxStore = createInitialSeedState();
-  }
-  return global.__bankAppSandboxStore;
+  throw new PersistenceRequiredError();
 }
 
 function addAudit(

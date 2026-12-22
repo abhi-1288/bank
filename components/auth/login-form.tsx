@@ -20,6 +20,7 @@ import PersonRounded from "@mui/icons-material/PersonRounded";
 import TagRounded from "@mui/icons-material/TagRounded";
 import VisibilityOffRounded from "@mui/icons-material/VisibilityOffRounded";
 import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
+import { describeApiError } from "@/lib/http/client-error";
 
 const STAFF_PORTALS = [
   { value: "BANK_ADMIN", label: "Bank Admin / Owner" },
@@ -135,13 +136,13 @@ export function LoginForm({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(data.detail ?? data.title ?? "Sign in failed. Check your details and try again.");
+        setError(describeApiError(data, `Sign in failed (HTTP ${response.status}).`));
         return;
       }
       router.push(data.redirectTo ?? REDIRECTS[portal] ?? "/");
       router.refresh();
-    } catch {
-      setError("Unable to reach the server. Please try again.");
+    } catch (cause) {
+      setError(describeApiError(null, `Unable to reach the server: ${cause instanceof Error ? cause.message : String(cause)}`));
     } finally {
       setLoading(false);
     }
@@ -152,7 +153,7 @@ export function LoginForm({
       {error ? (
         <Alert severity="error" variant="outlined" sx={{ borderRadius: 2.5 }}>
           <AlertTitle sx={{ fontWeight: 700, fontSize: 13 }}>Sign in failed</AlertTitle>
-          <span className="text-xs">{error}</span>
+          <span className="block whitespace-pre-wrap break-words font-mono text-xs">{error}</span>
         </Alert>
       ) : null}
 

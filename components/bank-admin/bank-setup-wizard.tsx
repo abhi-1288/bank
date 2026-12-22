@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Alert } from "@/components/ui/feedback";
 import { useApp } from "@/components/providers/app-providers";
+import { describeApiError } from "@/lib/http/client-error";
 
 interface AccountTypeDraft {
   id: string;
@@ -208,7 +209,7 @@ export function BankSetupWizard({ ownerName, ownerContact }: { ownerName: string
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(json.detail ?? json.title ?? "Failed to complete bank setup.");
+        setError(describeApiError(json, `Bank setup failed (HTTP ${res.status}).`));
         return;
       }
       notify(
@@ -265,7 +266,7 @@ export function BankSetupWizard({ ownerName, ownerContact }: { ownerName: string
 
       {error ? (
         <Alert tone="danger" title="Check setup details">
-          {error}
+          <span className="block whitespace-pre-wrap break-words font-mono text-xs">{error}</span>
         </Alert>
       ) : null}
 

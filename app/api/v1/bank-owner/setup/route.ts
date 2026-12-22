@@ -1,57 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
-import { applySessionCookie, createSandboxSession } from "@/lib/auth/session";
-import { completeBankOwnerSetup } from "@/lib/bank-engine/store";
+import { applySessionCookie, createBankingSession } from "@/lib/auth/session";
+import { isDbUnavailableError } from "@/lib/db/pool";
+import { badRequest, problem, validationErrors } from "@/lib/http/problem";
+import { BankOnboardingError, onboardBank } from "@/lib/tenant/onboard";
 import { bankSetupSchema } from "@/lib/validation";
-import { badRequest, forbidden, validationErrors } from "@/lib/http/problem";
 
 export async function POST(request: NextRequest) {
-  const auth = await authorizeApi(request);
+  const auth = await authorizeApi(request, "platform.tenant.provision");
   if (auth.error) return auth.error;
-  const { session } = auth;
-  if (session.portal !== "BANK_ADMIN" || !session.userId) {
-    return forbidden("Only a newly registered Bank Owner can complete bank setup.");
+  if (auth.session.kind !== "PLATFORM" || !auth.session.platformUserId) {
+    return problem(403, "OWNER_SESSION_REQUIRED", "Bank setup unavailable", "Sign in with the owner account to complete bank setup.");
   }
-
-  const body = await request.json().catch(() => null);
-  const parsed = bankSetupSchema.safeParse(body);
-  if (!parsed.success) {
-    return badRequest("Please check the highlighted bank setup fields.", validationErrors(parsed.error.issues));
-  }
-
+  const parsed = bankSetupSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return badRequest("Bank setup details are invalid.", validationErrors(parsed.error.issues));
   try {
-    const result = completeBankOwnerSetup({
-      userId: session.userId,
+    const result = await onboardBank({
       ...parsed.data,
-      contactEmail: parsed.data.contactEmail || undefined,
+      numberingFormat: parsed.data.numberingFormat ?? {
+        branchPrefixDigits: 3,
+        productCodeDigits: 2,
+        internalPrefix: "00",
+        sequenceDigits: 6,
+      },
+      platformUserId: auth.session.platformUserId,
+      ownerName: auth.session.displayName,
+      ownerEmail: auth.session.email,
     });
-
-    // Issue a refreshed session cookie linked to the newly created bank & branch
-    const cookie = createSandboxSession({
-      userId: result.user.id,
+    const cookie = await createBankingSession({
+      tenantId: result.bank.id,
+      userId: result.owner.userId,
       portal: "BANK_ADMIN",
-      bankId: result.bank.id,
-      deviceLabel: request.headers.get("user-agent")?.slice(0, 60) || "Web Browser",
+      ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
+      userAgent: request.headers.get("user-agent") ?? undefined,
+      deviceLabel: "Bank owner onboarding",
     });
-
-    const response = NextResponse.json({
-      redirectTo: "/bank-admin",
-      bank: {
-        id: result.bank.id,
-        code: result.bank.code,
-        displayName: result.bank.displayName,
-        ifscPrefix: result.bank.ifscPrefix,
-      },
-      branch: {
-        id: result.branch.id,
-        name: result.branch.name,
-        branchCode: result.branch.branchCode,
-        ifsc: result.branch.ifsc,
-      },
-    });
+    const response = NextResponse.json({ bank: result.bank, branch: result.branch, redirectTo: "/bank-admin" }, { status: 201 });
     applySessionCookie(response, cookie);
     return response;
-  } catch (err) {
-    return badRequest(err instanceof Error ? err.message : "Could not complete bank setup.");
+  } catch (error) {
+    if (error instanceof BankOnboardingError) return problem(error.status, error.code, "Bank setup failed", error.message);
+    if (isDbUnavailableError(error)) return problem(503, "DATABASE_UNAVAILABLE", "Bank setup unavailable", "PostgreSQL is unavailable.");
+    throw error;
   }
 }

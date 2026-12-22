@@ -1,9 +1,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import type { Session } from "@/lib/auth/session";
-import { getStore, transferEmployee } from "@/lib/bank-engine/store";
 import { withTenant } from "@/lib/db/pool";
-import { ROLE_TEMPLATES } from "@/lib/rbac/permissions";
 import { resolveLookup } from "@/lib/identity/create";
 
 export class IdentityManageError extends Error {
@@ -19,10 +17,14 @@ export class IdentityManageError extends Error {
 export interface EmployeeUpdateInput {
   fullName?: string;
   email?: string;
+  mobile?: string;
   roleCode?: string;
+  roleCodes?: string[];
   branchId?: string;
   department?: string;
   designation?: string;
+  signatureSerialNo?: string;
+  joiningDate?: string;
   status?: "INVITED" | "ACTIVE" | "SUSPENDED" | "TERMINATED";
 }
 
@@ -104,6 +106,12 @@ async function resolveRole(client: PoolClient, tenantId: string, code: string): 
   return result.rows[0].role_id;
 }
 
+async function resolveRoles(client: PoolClient, tenantId: string, codes: string[]): Promise<string[]> {
+  const unique = [...new Set(codes)];
+  if (!unique.length) throw new IdentityManageError(400, "ROLE_REQUIRED", "Select at least one role.");
+  return Promise.all(unique.map((code) => resolveRole(client, tenantId, code)));
+}
+
 async function ensureBranch(client: PoolClient, tenantId: string, branchId: string): Promise<void> {
   const result = await client.query(
     `SELECT 1 FROM banking.branches WHERE tenant_id = $1 AND branch_id = $2`,
@@ -130,57 +138,9 @@ async function writeAudit(
   );
 }
 
-function sandboxUserFor(employeeId: string) {
-  return getStore().users.find((u) => u.employeeId === employeeId) ?? null;
-}
-
-function portalForRole(roleCode: string): "BANK_ADMIN" | "HEAD_OFFICE" | "BRANCH" {
-  if (roleCode === "BankAdministrator") return "BANK_ADMIN";
-  if (roleCode.startsWith("HO")) return "HEAD_OFFICE";
-  return "BRANCH";
-}
-
-function applySandboxRole(employeeId: string, roleCode: string): void {
-  const user = sandboxUserFor(employeeId);
-  if (!user) return;
-  user.roleCodes = [roleCode];
-  user.portal = portalForRole(roleCode);
-}
-
-function revokeSandboxSessions(employeeId: string): void {
-  const store = getStore();
-  const user = sandboxUserFor(employeeId);
-  if (!user) return;
-  for (const session of store.sessions) {
-    if (session.userId === user.id) session.revoked = true;
-  }
-}
-
 export async function updateEmployeeIdentity(session: Session, employeeId: string, input: EmployeeUpdateInput) {
   const tenantId = requireTenant(session);
   const { actorId, actorName } = actor(session);
-
-  if (session.mode === "SANDBOX") {
-    const employee = getStore().employees.find((e) => e.id === employeeId && e.bankId === tenantId);
-    if (!employee) throw notFound();
-    if (input.roleCode && !ROLE_TEMPLATES[input.roleCode]) {
-      throw new IdentityManageError(400, "UNKNOWN_ROLE", `Unknown role code ${input.roleCode}.`);
-    }
-    if (input.fullName) employee.fullName = input.fullName.trim();
-    if (input.email) employee.email = input.email.trim().toLowerCase();
-    if (input.roleCode) {
-      employee.roleCode = input.roleCode;
-      applySandboxRole(employee.id, input.roleCode);
-    }
-    if (input.branchId) employee.branchId = input.branchId;
-    if (input.department) employee.department = input.department.trim();
-    if (input.designation) employee.designation = input.designation.trim();
-    if (input.status) {
-      employee.status = input.status;
-      if (input.status !== "ACTIVE") revokeSandboxSessions(employee.id);
-    }
-    return { employee };
-  }
 
   return withTenant(tenantId, async (client) => {
     const row = await getEmployeeRow(client, tenantId, employeeId);
@@ -196,8 +156,18 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
       }
     }
 
-    const roleId = input.roleCode ? await resolveRole(client, tenantId, input.roleCode) : null;
+    const roleCodes = input.roleCodes ?? (input.roleCode ? [input.roleCode] : undefined);
+    const roleIds = roleCodes ? await resolveRoles(client, tenantId, roleCodes) : [];
     if (input.branchId) await ensureBranch(client, tenantId, input.branchId);
+    if (input.signatureSerialNo) {
+      const duplicate = await client.query(
+        `SELECT 1 FROM banking.employees WHERE tenant_id = $1 AND signature_serial_no = $2 AND employee_id <> $3`,
+        [tenantId, input.signatureSerialNo.trim(), employeeId],
+      );
+      if (duplicate.rowCount) {
+        throw new IdentityManageError(409, "SIGNATURE_SERIAL_EXISTS", "Signature serial number is already used.");
+      }
+    }
 
     let departmentId: string | null | undefined;
     if (input.department) {
@@ -215,7 +185,7 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
       }
     }
 
-    if ((input.fullName || input.email) && row.user_id) {
+    if ((input.fullName || input.email || input.mobile || input.status) && row.user_id) {
       const setParams: unknown[] = [];
       const sets: string[] = [];
       if (input.fullName) {
@@ -225,6 +195,14 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
       if (input.email) {
         setParams.push(input.email.trim().toLowerCase());
         sets.push(`email = $${setParams.length}`);
+      }
+      if (input.mobile !== undefined) {
+        setParams.push(input.mobile.trim() || null);
+        sets.push(`mobile = $${setParams.length}`);
+      }
+      if (input.status) {
+        setParams.push(input.status);
+        sets.push(`status = $${setParams.length}`);
       }
       setParams.push(tenantId, row.user_id);
       await client.query(
@@ -243,7 +221,10 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
     if (input.branchId) add("branch_id", input.branchId);
     if (departmentId) add("department_id", departmentId);
     if (designationId) add("designation_id", designationId);
+    if (input.signatureSerialNo !== undefined) add("signature_serial_no", input.signatureSerialNo.trim());
+    if (input.joiningDate !== undefined) add("joining_date", input.joiningDate);
     if (sets.length) {
+      add("updated_at", new Date());
       setParams.push(tenantId, employeeId);
       await client.query(
         `UPDATE banking.employees SET ${sets.join(", ")}
@@ -252,16 +233,18 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
       );
     }
 
-    if (roleId && row.user_id) {
+    if (roleIds.length && row.user_id) {
       await client.query(
         `DELETE FROM banking.user_roles WHERE tenant_id = $1 AND user_id = $2`,
         [tenantId, row.user_id],
       );
-      await client.query(
-        `INSERT INTO banking.user_roles (tenant_id, user_id, role_id, branch_id)
-         VALUES ($1,$2,$3,$4)`,
-        [tenantId, row.user_id, roleId, input.branchId ?? row.branch_id],
-      );
+      for (const roleId of roleIds) {
+        await client.query(
+          `INSERT INTO banking.user_roles (tenant_id, user_id, role_id, branch_id)
+           VALUES ($1,$2,$3,$4)`,
+          [tenantId, row.user_id, roleId, input.branchId ?? row.branch_id],
+        );
+      }
     }
 
     if ((input.status === "SUSPENDED" || input.status === "TERMINATED") && row.user_id) {
@@ -284,7 +267,8 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
         employeeNo: row.employee_no,
         fullName: input.fullName?.trim() ?? null,
         email: input.email?.trim().toLowerCase() ?? null,
-        roleCode: input.roleCode ?? updated?.role_code ?? null,
+        roleCode: input.roleCode ?? (roleCodes?.length ? roleCodes.join(",") : updated?.role_code ?? null),
+        roleCodes: roleCodes ?? (updated?.role_code ? [updated.role_code] : []),
         branchId: input.branchId ?? updated?.branch_id ?? null,
         status: input.status ?? updated?.status ?? row.status,
       },
@@ -295,18 +279,6 @@ export async function updateEmployeeIdentity(session: Session, employeeId: strin
 export async function transferEmployeeIdentity(session: Session, employeeId: string, input: EmployeeTransferInput) {
   const tenantId = requireTenant(session);
   const { actorId, actorName } = actor(session);
-
-  if (session.mode === "SANDBOX") {
-    const employee = transferEmployee({
-      bankId: tenantId,
-      employeeId,
-      toBranchId: input.toBranchId,
-      reason: input.reason,
-      actorId: actorId ?? session.sessionId,
-      actorName,
-    });
-    return { employee, transfer: employee.transferHistory[0] };
-  }
 
   return withTenant(tenantId, async (client) => {
     const row = await getEmployeeRow(client, tenantId, employeeId);
@@ -372,26 +344,6 @@ export async function transferEmployeeIdentity(session: Session, employeeId: str
 export async function promoteEmployeeIdentity(session: Session, employeeId: string, input: EmployeePromotionInput) {
   const tenantId = requireTenant(session);
   const { actorId, actorName } = actor(session);
-
-  if (session.mode === "SANDBOX") {
-    const employee = getStore().employees.find((e) => e.id === employeeId && e.bankId === tenantId);
-    if (!employee) throw notFound();
-    if (!ROLE_TEMPLATES[input.toRoleCode]) {
-      throw new IdentityManageError(400, "UNKNOWN_ROLE", `Unknown role code ${input.toRoleCode}.`);
-    }
-    const fromDesignation = employee.designation;
-    employee.designation = input.toDesignation.trim();
-    employee.roleCode = input.toRoleCode;
-    // roleCodes is a sandbox-only field; EmployeeRecord uses roleCode singular
-    employee.roleCode = input.toRoleCode;
-    employee.promotionHistory.unshift({
-      fromDesignation,
-      toDesignation: employee.designation,
-      effectiveDate: new Date().toISOString().slice(0, 10),
-      approvedBy: actorName,
-    });
-    return { employee, promotion: employee.promotionHistory[0] };
-  }
 
   return withTenant(tenantId, async (client) => {
     const row = await getEmployeeRow(client, tenantId, employeeId);
@@ -461,12 +413,6 @@ export async function promoteEmployeeIdentity(session: Session, employeeId: stri
 export async function listEmployeeTransfers(session: Session, employeeId: string) {
   const tenantId = requireTenant(session);
 
-  if (session.mode === "SANDBOX") {
-    const employee = getStore().employees.find((e) => e.id === employeeId && e.bankId === tenantId);
-    if (!employee) throw notFound();
-    return employee.transferHistory;
-  }
-
   return withTenant(tenantId, async (client) => {
     const result = await client.query(
       `SELECT transfer_id, from_branch_id, to_branch_id, reason, status, effective_date,
@@ -481,7 +427,109 @@ export async function listEmployeeTransfers(session: Session, employeeId: string
 }
 
 export async function updateCustomerIdentity(session: Session, customerId: string, input: CustomerUpdateInput) {
-  // Stub implementation - full customer identity update would be tenant/RLS-scoped
-  // For now, just return the input as the updated customer
-  return { customer: { customerId, ...input } };
+  const tenantId = requireTenant(session);
+  const { actorId, actorName } = actor(session);
+
+  return withTenant(tenantId, async (client) => {
+    const result = await client.query<{
+      customer_id: string;
+      customer_no: string;
+      user_id: string | null;
+      full_name: string;
+      email: string | null;
+      has_credentials: boolean;
+      login_enabled: boolean;
+    }>(
+      `SELECT c.customer_id, c.customer_no, c.user_id, c.full_name, c.email,
+              EXISTS (
+                SELECT 1 FROM banking.credentials cr
+                 WHERE cr.tenant_id = c.tenant_id AND cr.user_id = c.user_id
+              ) AS has_credentials,
+              EXISTS (
+                SELECT 1 FROM banking.credentials cr
+                JOIN banking.users u ON u.tenant_id = cr.tenant_id AND u.user_id = cr.user_id
+                 WHERE cr.tenant_id = c.tenant_id AND cr.user_id = c.user_id AND u.status = 'ACTIVE'
+              ) AS login_enabled
+         FROM banking.customers c
+        WHERE tenant_id = $1 AND customer_id = $2
+        FOR UPDATE`,
+      [tenantId, customerId],
+    );
+    const customer = result.rows[0];
+    if (!customer) {
+      throw new IdentityManageError(404, "CUSTOMER_NOT_FOUND", "Customer not found.");
+    }
+
+    if (input.loginEnabled && (!customer.user_id || !customer.has_credentials)) {
+      throw new IdentityManageError(409, "CUSTOMER_LOGIN_UNAVAILABLE", "A customer login identity has not been created.");
+    }
+
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if (input.fullName !== undefined) {
+      values.push(input.fullName.trim());
+      sets.push(`full_name = $${values.length}`);
+    }
+    if (input.email !== undefined) {
+      values.push(input.email.trim().toLowerCase());
+      sets.push(`email = $${values.length}`);
+    }
+    if (sets.length) {
+      values.push(tenantId, customerId);
+      await client.query(
+        `UPDATE banking.customers SET ${sets.join(", ")}
+          WHERE tenant_id = $${values.length - 1} AND customer_id = $${values.length}`,
+        values,
+      );
+    }
+
+    if (customer.user_id) {
+      const userSets: string[] = [];
+      const userValues: unknown[] = [];
+      if (input.fullName !== undefined) {
+        userValues.push(input.fullName.trim());
+        userSets.push(`display_name = $${userValues.length}`);
+      }
+      if (input.email !== undefined) {
+        userValues.push(input.email.trim().toLowerCase());
+        userSets.push(`email = $${userValues.length}`);
+      }
+      if (input.loginEnabled !== undefined) {
+        userValues.push(input.loginEnabled ? "ACTIVE" : "SUSPENDED");
+        userSets.push(`status = $${userValues.length}`);
+      }
+      if (userSets.length) {
+        userValues.push(tenantId, customer.user_id);
+        await client.query(
+          `UPDATE banking.users SET ${userSets.join(", ")}
+            WHERE tenant_id = $${userValues.length - 1} AND user_id = $${userValues.length}`,
+          userValues,
+        );
+      }
+      if (input.loginEnabled === false) {
+        await client.query(
+          `UPDATE banking.sessions SET revoked_at = now()
+            WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+          [tenantId, customer.user_id],
+        );
+      }
+    }
+
+    await client.query(
+      `INSERT INTO banking.audit_events
+         (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
+       VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_UPDATED','CUSTOMER',$3,$4::jsonb)`,
+      [tenantId, actorId, customer.customer_no, JSON.stringify({ fields: Object.keys(input), actorName })],
+    );
+
+    return {
+      customer: {
+        customerId: customer.customer_id,
+        customerNo: customer.customer_no,
+        fullName: input.fullName?.trim() ?? customer.full_name,
+        email: input.email?.trim().toLowerCase() ?? customer.email,
+        loginEnabled: input.loginEnabled ?? customer.login_enabled,
+      },
+    };
+  });
 }

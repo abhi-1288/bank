@@ -2,11 +2,6 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
-import {
-  createCustomerOnboarding,
-  createEmployee,
-  getStore,
-} from "@/lib/bank-engine/store";
 import { withTenant } from "@/lib/db/pool";
 import { newId } from "@/lib/utils";
 
@@ -30,6 +25,9 @@ export interface EmployeeCreateInput {
   designation?: string;
   roleCode: string;
   password: string;
+  signatureSerialNo?: string;
+  joiningDate?: string;
+  status?: "INVITED" | "ACTIVE";
   actorName?: string;
   tenantId?: string;
 }
@@ -79,32 +77,7 @@ export async function resolveLookup(
 export async function createEmployeeIdentity(session: Session, input: EmployeeCreateInput) {
   const tenantId = requireTenant(session);
   const branchId = input.branchId ?? session.branchId ?? undefined;
-  const { actorId, actorName } = actor(session);
-
-  if (session.mode === "SANDBOX") {
-    const store = getStore();
-    const branch =
-      store.branches.find((b) => b.id === branchId && b.bankId === tenantId) ??
-      store.branches.find((b) => b.bankId === tenantId);
-    if (!branch) {
-      throw new IdentityCreateError(400, "BRANCH_REQUIRED", "Create a branch before creating employees.");
-    }
-    const employee = createEmployee({
-      bankId: tenantId,
-      employeeNo: input.employeeNo ?? shortCode("EMP"),
-      fullName: input.fullName,
-      email: input.email,
-      mobile: input.mobile ?? "",
-      department: input.department ?? "Operations",
-      designation: input.designation ?? "Officer",
-      roleCode: input.roleCode,
-      branchId: branch.id,
-      password: input.password,
-      actorId,
-      actorName,
-    });
-    return { employee };
-  }
+  const { actorId } = actor(session);
 
   const passwordHash = await hashPassword(input.password);
   return withTenant(tenantId, async (client) => {
@@ -117,13 +90,19 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
     }
 
     const employeeNo = input.employeeNo ?? shortCode("EMP");
+    const signatureSerialNo = input.signatureSerialNo?.trim() || `SIG-${employeeNo}`;
     const existing = await client.query(
       `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND email = $2
-       UNION ALL SELECT 1 FROM banking.employees WHERE tenant_id = $1 AND employee_no = $2 LIMIT 1`,
-      [tenantId, input.email, employeeNo],
+       UNION ALL SELECT 1 FROM banking.employees WHERE tenant_id = $1 AND employee_no = $3
+       UNION ALL SELECT 1 FROM banking.employees WHERE tenant_id = $1 AND signature_serial_no = $4 LIMIT 1`,
+      [tenantId, input.email, employeeNo, signatureSerialNo],
     );
     if (existing.rowCount) {
-      throw new IdentityCreateError(409, "EMPLOYEE_EXISTS", "An employee with this email or employee number already exists.");
+      throw new IdentityCreateError(
+        409,
+        "EMPLOYEE_EXISTS",
+        "An employee with this email, employee number, or signature serial number already exists.",
+      );
     }
 
     let branch: string | null = null;
@@ -142,9 +121,9 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
     const designationId = await resolveLookup(client, tenantId, "designations", "title", input.designation);
 
     const user = await client.query<{ user_id: string }>(
-      `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status)
-       VALUES ($1,'EMPLOYEE',$2,$3,'ACTIVE') RETURNING user_id`,
-      [tenantId, input.email, input.fullName],
+      `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status, mobile)
+       VALUES ($1,'EMPLOYEE',$2,$3,$4,$5) RETURNING user_id`,
+      [tenantId, input.email, input.fullName, input.status ?? "ACTIVE", input.mobile?.trim() || null],
     );
     const userId = user.rows[0].user_id;
     await client.query(
@@ -157,12 +136,23 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
       employee_no: string;
       status: string;
       joining_date: string;
+      signature_serial_no: string | null;
     }>(
       `INSERT INTO banking.employees
-         (tenant_id, employee_no, user_id, branch_id, department_id, designation_id, status)
-       VALUES ($1,$2,$3,$4,$5,$6,'ACTIVE')
-       RETURNING employee_id, employee_no, status, joining_date`,
-      [tenantId, employeeNo, userId, branch, departmentId, designationId],
+         (tenant_id, employee_no, user_id, branch_id, department_id, designation_id, status, signature_serial_no, joining_date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::date, CURRENT_DATE))
+       RETURNING employee_id, employee_no, status, joining_date, signature_serial_no`,
+      [
+        tenantId,
+        employeeNo,
+        userId,
+        branch,
+        departmentId,
+        designationId,
+        input.status ?? "ACTIVE",
+        signatureSerialNo,
+        input.joiningDate ?? null,
+      ],
     );
     await client.query(
       `INSERT INTO banking.user_roles (tenant_id, user_id, role_id, branch_id)
@@ -173,7 +163,12 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
       `INSERT INTO banking.audit_events
          (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
        VALUES ($1,'EMPLOYEE',$2,'IDENTITY.EMPLOYEE_CREATED','EMPLOYEE',$3,$4::jsonb)`,
-      [tenantId, actorId, employee.rows[0].employee_no, JSON.stringify({ roleCode: input.roleCode })],
+      [
+        tenantId,
+        actorId,
+        employee.rows[0].employee_no,
+        JSON.stringify({ roleCode: input.roleCode, branchId: branch, actorName: input.actorName }),
+      ],
     );
 
     return {
@@ -182,9 +177,11 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
         employeeNo: employee.rows[0].employee_no,
         fullName: input.fullName,
         email: input.email,
+        mobile: input.mobile?.trim() || null,
         roleCode: input.roleCode,
         status: employee.rows[0].status,
         joiningDate: employee.rows[0].joining_date,
+        signatureSerialNo: employee.rows[0].signature_serial_no,
       },
     };
   });
@@ -193,38 +190,7 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
 export async function createCustomerIdentity(session: Session, input: CustomerCreateInput) {
   const tenantId = requireTenant(session);
   const branchId = input.branchId ?? session.branchId ?? undefined;
-  const { actorId, actorName } = actor(session);
-
-  if (session.mode === "SANDBOX") {
-    const store = getStore();
-    const branch =
-      store.branches.find((b) => b.id === branchId && b.bankId === tenantId) ??
-      store.branches.find((b) => b.bankId === tenantId);
-    const product = store.products.find((p) => p.bankId === tenantId);
-    if (!branch || !product) {
-      throw new IdentityCreateError(400, "BANK_SETUP_REQUIRED", "Create a branch and banking product first.");
-    }
-    const result = createCustomerOnboarding({
-      bankId: tenantId,
-      branchId: branch.id,
-      fullName: input.fullName,
-      customerType: "INDIVIDUAL",
-      dob: "1990-01-01",
-      gender: "Not specified",
-      mobile: input.mobile ?? "",
-      email: input.email,
-      address: "Synthetic address",
-      occupation: "Not specified",
-      panNumber: "",
-      nomineeName: "",
-      nomineeRelation: "",
-      productId: product.id,
-      password: input.password,
-      actorId,
-      actorName,
-    });
-    return { customer: result.customer, approval: result.approval };
-  }
+  const { actorId } = actor(session);
 
   const passwordHash = await hashPassword(input.password);
   return withTenant(tenantId, async (client) => {
@@ -239,7 +205,7 @@ export async function createCustomerIdentity(session: Session, input: CustomerCr
     const customerNo = input.customerNo ?? shortCode("CUST");
     const existing = await client.query(
       `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND email = $2
-       UNION ALL SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND customer_no = $2 LIMIT 1`,
+       UNION ALL SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND customer_no = $3 LIMIT 1`,
       [tenantId, input.email, customerNo],
     );
     if (existing.rowCount) {
@@ -274,10 +240,10 @@ export async function createCustomerIdentity(session: Session, input: CustomerCr
       status: string;
     }>(
       `INSERT INTO banking.customers
-         (tenant_id, customer_no, user_id, primary_branch_id, customer_type, full_name, status, is_synthetic)
-       VALUES ($1,$2,$3,$4,$5,$6,'KYC_PENDING',true)
+         (tenant_id, customer_no, user_id, primary_branch_id, customer_type, full_name, status, is_synthetic, email, mobile)
+       VALUES ($1,$2,$3,$4,$5,$6,'KYC_PENDING',false,$7,$8)
        RETURNING customer_id, customer_no, status`,
-      [tenantId, customerNo, userId, branch, input.customerType, input.fullName],
+      [tenantId, customerNo, userId, branch, input.customerType, input.fullName, input.email.trim().toLowerCase(), input.mobile?.trim() ?? ""],
     );
     await client.query(
       `INSERT INTO banking.user_roles (tenant_id, user_id, role_id, branch_id) VALUES ($1,$2,$3,$4)`,

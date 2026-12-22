@@ -1,7 +1,7 @@
 # PLAN
 
 ## 1. Delivery approach
-Phased delivery in the existing Next.js repository. Phase 0 documentation and Phase 1 foundation are complete; the 5-portal sandbox is implemented with synthetic data. Later phases and production deployment require explicit approval.
+Phased delivery in the existing Next.js repository. PostgreSQL authentication, tenancy, and selected identity/core-banking paths exist, but business-data persistence is incomplete across the five portals. Synthetic/demo seed data and memory-backed workflows are disabled; any route not backed by a relational PostgreSQL repository must remain unavailable.
 
 ## 2. Phase summary
 ### Phase 0 — Documentation and architecture approval (COMPLETE/historical)
@@ -52,7 +52,7 @@ Phased delivery in the existing Next.js repository. Phase 0 documentation and Ph
 | Gate | Status |
 |---|---|
 | Phase 1 foundation | Implemented |
-| 5-portal sandbox | Implemented |
+| 5-portal business-data persistence | Incomplete; legacy aggregate endpoint and owner onboarding return `503` |
 | RLS tenant isolation | Implemented; live-PG tests opt-in via `RUN_DB_TESTS=1` |
 | Local build/lint/typecheck/tests | Green locally; 4 DB tests skipped without live PostgreSQL |
 | CI/CD pipeline | Not configured |

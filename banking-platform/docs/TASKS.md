@@ -1,33 +1,35 @@
 # TASKS / STATUS / BACKLOG
 
-## Current status (Phase 1 foundation implemented)
+## Current status (PostgreSQL conversion incomplete)
 - Existing Next.js 16 / React 19 / TypeScript app in the repository root; no duplicate project was created.
 - Backend is Node.js + TypeScript via Route Handlers and `lib/` modules. No Java/Spring Boot/PHP/Python primary backend.
-- PostgreSQL migrations V001–V004 in `db/migrations/`, applied by `npm run migrate`.
-- Five portal surfaces: Platform Admin, Bank Admin, Head Office, Branch, Customer Internet Banking.
-- Synthetic data only; no live banking rails and no production/readiness claim.
-- `npm run typecheck`, `npm run lint`, and `npm run build` pass.
-- Vitest: **35 declared tests** — 31 pass by default, 4 PostgreSQL RLS tests skipped unless `RUN_DB_TESTS=1` and `DATABASE_URL` are set.
+- PostgreSQL migrations V001–V006 in `db/migrations/`, applied by `npm run migrate`.
+- Five portal shells exist, but business-data persistence is not complete across them.
+- PostgreSQL is the only supported source of truth; missing/unreachable PostgreSQL must surface as an error.
+- Legacy sandbox session/store paths and `/api/v1/sandbox` are disabled. The 38 former aggregate actions and their reads return `503`.
+- Bank-owner registration and setup return `503` until their relational transaction and persistent session flow exist.
+- The synthetic/demo seed command and its database fixtures have been removed. No migration or live database was run as part of this conversion.
+- Targeted typecheck/lint/tests for this conversion are pending.
 
 ## Phase 0 — Documentation and architecture approval (historical; complete)
 - [x] Documentation workspace created.
 - [x] Architecture/stack decisions documented and reconciled with the implemented Node.js stack.
 - [ ] Stakeholder sign-off on remaining OPEN DECISION items.
 
-## Phase 1 — Multi-tenant foundation (COMPLETED)
+## Phase 1 — Multi-tenant foundation (PARTIALLY IMPLEMENTED)
 ### Architecture and backend
 - [x] Single Next.js modular monolith with Route Handlers under `/api/v1`.
 - [x] Zod env validation (`.env.example`) and local PostgreSQL bootstrap (`npm run db:setup`).
-- [x] PostgreSQL pool, `withTenant(...)` transaction context, RLS with `app.tenant_id`, V004 RLS/scope fixes.
+- [x] PostgreSQL pool, `withTenant(...)` transaction context, RLS with `app.tenant_id`, V004 RLS/scope fixes; no mock-pool fallback.
 - [x] RFC 7807-style error responses and honest health endpoint (`/api/health` degraded when DB absent/unreachable).
 - [x] Optional Redis via `REDIS_URL` with in-memory fallback; no Docker Compose file in this phase.
 
 ### Auth and access
 - [x] Signed/HMAC sessions, Argon2id passwords, idle/absolute expiry, lockout.
-- [x] DB-backed and sandbox RBAC with deny-by-default permission checks.
-- [x] Bank owner signup creates the bank-owner identity for sandbox bank bootstrap.
+- [x] DB-backed RBAC with deny-by-default permission checks; legacy sandbox RBAC disabled.
+- [ ] Bank-owner signup/setup must create persistent identities and tenant/branch/product configuration transactionally.
 - [x] Controlled hierarchy: bank admin creates employees; employees create customers.
-- [x] `POST /api/v1/platform/employees` and `POST /api/branch/customers` now create identities in sandbox and PostgreSQL modes.
+- [x] `POST /api/v1/platform/employees` and `POST /api/branch/customers` use tenant-scoped PostgreSQL repositories.
 
 ### UI and portals
 - [x] Shared MUI/Tailwind design system (`components/ui`) and portal shell.
@@ -38,19 +40,18 @@
 ### Tests and verification
 - [x] Vitest suites for RBAC, sessions, validation, password, utils, and bank engine.
 - [x] Live PostgreSQL RLS suite (`tests/db-isolation.test.ts`) gated by `RUN_DB_TESTS=1`.
-- [x] Build, lint, and typecheck pass locally.
-- [ ] Live PostgreSQL migration/seed run remains to be executed on a running local server (DB was unavailable at verification time).
+- [ ] Run targeted static checks and unit tests; do not connect to a live DB or run migrations/seeding for this task.
 
 ## Phase 1 acceptance criteria
 | Criterion | Status |
 |---|---|
 | Tenant A cannot see Tenant B data (RLS + app scope) | Implemented; live-PG test opt-in |
 | Platform admin can provision a tenant | Implemented via `/api/v1/platform/tenants` |
-| Bank admin can create employees | Implemented via `POST /api/v1/platform/employees` and sandbox action |
-| Employee can create customers | Implemented via `POST /api/branch/customers` and sandbox action |
+| Bank admin can create employees | Implemented through PostgreSQL identity APIs; portal aggregate UI path is unavailable |
+| Employee can create customers | Implemented through PostgreSQL identity APIs; portal aggregate UI path is unavailable |
 | API returns 401/403 correctly | Implemented via `authorizeApi` |
 | Health is honest about DB state | Implemented (503 degraded when DB absent/unreachable) |
-| Build/lint/typecheck/tests pass | Pass locally; 4 DB tests skipped without live PG |
+| All five portals persist business data | Incomplete; see remaining workflows below |
 
 ## Phase 2 — Auth & employee management (NEXT; requires approval)
 - OIDC/Auth.js integration and MFA/step-up.
@@ -101,4 +102,4 @@
 ## Next steps for user
 1. Review this reconciliation and close remaining OPEN DECISION items.
 2. Approve Phase 2 scope before starting OIDC/MFA/employee-management work.
-3. Start local PostgreSQL, run `npm run migrate` and `npm run seed`, then optionally `RUN_DB_TESTS=1 npm run test`.
+3. Implement and test each remaining relational repository and portal read model before enabling its route. Do not restore synthetic/demo seed rows.

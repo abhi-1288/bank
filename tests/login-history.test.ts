@@ -1,40 +1,89 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { queryMock, withTenantMock } = vi.hoisted(() => ({
+  queryMock: vi.fn(),
+  withTenantMock: vi.fn(),
+}));
+
+vi.mock("@/lib/db/pool", () => ({
+  query: queryMock,
+  withTenant: withTenantMock,
+}));
+
 import { getLoginHistory } from "@/lib/auth/login-history";
 
 describe("login history / device tracking", () => {
-  it("getLoginHistory returns structured items (SANDBOX mode)", () => {
-    // SANDBOX mode - no DB required; function checks session.mode === "SANDBOX"
-    const history = getLoginHistory({
-      kind: "BANKING" as const,
-      mode: "SANDBOX" as const,
-      sessionId: "sess-test-001",
-      tenantId: "test-tenant" as const,
-      tenantCode: "test-tenant" as const,
-      tenantName: "Test Tenant" as const,
-      userId: "user-123" as const,
-      platformUserId: "user-123" as const,
-      userType: "EMPLOYEE" as const,
-      displayName: "Test User",
-      email: "test@bank.test",
-      portal: "BRANCH" as const,
-      roleCodes: ["Teller"] as const,
-      expiresAt: new Date("2027-12-31"),
-      branchId: undefined,
-      customerId: undefined,
-      employeeId: undefined,
-      ip: undefined,
-      userAgent: undefined,
-    } as const);
-    expect(Array.isArray(history)).toBe(true);
+  beforeEach(() => {
+    queryMock.mockReset();
+    withTenantMock.mockReset();
   });
 
-  it("fromAudit parses payload correctly", () => {
-    const row = {
-      event_id: "evt-001",
-      created_at: new Date().toISOString(),
-      action: "AUTH.LOGIN",
-      payload_json: { portal: "PLATFORM", deviceLabel: "Web Browser", ipHash: "abc123" },
-    };
-    expect(row.action).toBe("AUTH.LOGIN");
+  it("reads structured platform login history from PostgreSQL audit rows", async () => {
+    queryMock.mockResolvedValue({
+      rows: [
+        {
+          event_id: "evt-001",
+          created_at: new Date("2026-01-02T03:04:05.000Z"),
+          action: "AUTH.LOGIN",
+          payload_json: { portal: "PLATFORM", deviceLabel: "Web Browser", ipHash: "abc123" },
+        },
+      ],
+    });
+
+    const history = await getLoginHistory({
+      kind: "PLATFORM",
+      mode: "POSTGRES",
+      sessionId: "session-001",
+      tenantId: null,
+      tenantCode: null,
+      tenantName: "Platform",
+      userId: null,
+      platformUserId: "platform-user-001",
+      userType: null,
+      displayName: "Platform User",
+      email: "operator@example.invalid",
+      portal: "PLATFORM",
+      roleCodes: ["PlatformSuperAdmin"],
+      expiresAt: new Date("2027-12-31T00:00:00.000Z"),
+    });
+
+    expect(history).toEqual([
+      {
+        eventId: "evt-001",
+        occurredAt: "2026-01-02T03:04:05.000Z",
+        portal: "PLATFORM",
+        outcome: "SUCCESS",
+        deviceLabel: "Web Browser",
+        ipHash: "abc123",
+        userAgentHash: null,
+      },
+    ]);
+    expect(queryMock).toHaveBeenCalledOnce();
+    expect(withTenantMock).not.toHaveBeenCalled();
+  });
+
+  it("parses JSON-string audit payloads and marks failed logins", async () => {
+    queryMock.mockResolvedValue({
+      rows: [
+        {
+          event_id: "evt-002",
+          created_at: "2026-01-03T03:04:05.000Z",
+          action: "AUTH.LOGIN.FAILED",
+          payload_json: JSON.stringify({ portal: "PLATFORM", userAgentHash: "ua123" }),
+        },
+      ],
+    });
+
+    const history = await getLoginHistory({
+      kind: "PLATFORM",
+      platformUserId: "platform-user-001",
+    } as never);
+
+    expect(history[0]).toMatchObject({
+      eventId: "evt-002",
+      outcome: "FAILED",
+      portal: "PLATFORM",
+      userAgentHash: "ua123",
+    });
   });
 });

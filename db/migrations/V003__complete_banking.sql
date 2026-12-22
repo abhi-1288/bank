@@ -169,6 +169,9 @@ CREATE TABLE IF NOT EXISTS banking.audit_logs (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE banking.customers
+  ADD COLUMN IF NOT EXISTS mobile varchar(24);
+
 CREATE INDEX IF NOT EXISTS idx_banking_customers_lookup ON banking.customers (tenant_id, customer_no, mobile);
 CREATE INDEX IF NOT EXISTS idx_banking_branches_ifsc ON banking.branches (tenant_id, ifsc);
 CREATE INDEX IF NOT EXISTS idx_banking_employees_branch ON banking.employees (tenant_id, branch_id, employee_no);

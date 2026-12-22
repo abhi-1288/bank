@@ -10,8 +10,13 @@ export interface AuditInput {
   payload?: Record<string, unknown>;
 }
 
-export async function writePlatformAudit(input: AuditInput): Promise<void> {
-  await query(
+export async function writePlatformAudit(
+  input: AuditInput,
+  client?: import("pg").PoolClient,
+): Promise<void> {
+  const run = (text: string, params: unknown[]) =>
+    client ? client.query(text, params) : query(text, params);
+  await run(
     `INSERT INTO platform.platform_audit_events
        (actor_id, actor_type, action, entity_type, entity_id, payload_json)
      VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,

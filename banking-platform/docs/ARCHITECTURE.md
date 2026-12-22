@@ -1,7 +1,7 @@
 # ARCHITECTURE — BANK APP
 
 ## 1. Architectural summary (CONFIRMED REQUIREMENT)
-BANK APP is a **single modular monolith** serving five portal surfaces: Platform Admin, Bank Admin, Head Office, Branch, and Customer Internet Banking. It is multi-tenant (multi-bank), India-focused, and built on Next.js 16 App Router Route Handlers plus Node.js/TypeScript `lib/` modules and PostgreSQL. The current build is a controlled sandbox with synthetic data; production/regulatory readiness is not claimed.
+BANK APP is a **single modular monolith** with five portal surfaces: Platform Admin, Bank Admin, Head Office, Branch, and Customer Internet Banking. It is multi-tenant (multi-bank), India-focused, and built on Next.js 16 App Router Route Handlers plus Node.js/TypeScript `lib/` modules and PostgreSQL. PostgreSQL is the only supported source of truth for business data. The migration of all portal workflows is incomplete; unavailable legacy routes return `503` rather than acknowledge unpersisted writes. Production/regulatory readiness is not claimed.
 
 ## 2. Architecture principles
 - **Tenant isolation by default**: every tenant-owned read/write is scoped by authenticated tenant context (`withTenant`, RLS).
@@ -33,7 +33,7 @@ A separate Spring Boot/Java API, API gateway, or per-portal deployment does **no
 | `lib/db` | `pg` pool, tenant-scoped transactions, DB-unavailable handling |
 | `lib/tenant` | Tenant resolution and provisioning with RBAC seeding |
 | `lib/identity` | Controlled employee/customer identity creation |
-| `lib/bank-engine` | Sandbox banking store, integer-paise math, ledger, approvals, products |
+| `lib/bank-engine` | Integer-paise math and domain rules; legacy in-memory store is disabled |
 | `lib/audit` | Platform and tenant audit writes |
 | `lib/http` | RFC 7807 problem responses |
 | `lib/cache` | Optional Redis/in-memory rate limiting |
@@ -51,12 +51,13 @@ A separate Spring Boot/Java API, API gateway, or per-portal deployment does **no
 - `withTenant(tenantId, fn)` opens a transaction and sets `app.tenant_id` with `set_config(..., true)`.
 - V001 and V004 enable and **force** RLS on tenant tables with `USING`/`WITH CHECK` policies.
 - Application queries still include explicit tenant filters; RLS is the backstop.
-- Platform tables (`platform.*`) are accessed only through platform-seeded roles and audited helpers.
+- Platform tables (`platform.*`) are accessed through database-backed roles and audited helpers.
 
-### 5.3 Sandbox vs PostgreSQL mode
-- Sandbox mode uses an in-memory store for the 5-portal walkthrough and signed `sbx.*` sessions.
-- PostgreSQL mode uses `banking.*` tables, DB-backed roles/permissions, and hashed session tokens.
-- Health reports `degraded` when `DATABASE_URL` is missing or the pool is in mock mode.
+### 5.3 PostgreSQL-only persistence
+- Business reads and writes must use relational PostgreSQL repositories and tenant-scoped transactions.
+- Missing or unreachable PostgreSQL is an error; the application does not create an empty mock pool or switch writes to memory.
+- Legacy `sbx.*` sessions are rejected. The `/api/v1/sandbox` aggregate endpoint and bank-owner onboarding return `503` until their relational workflows are complete.
+- Health reports `degraded` when `DATABASE_URL` is missing or PostgreSQL is unreachable.
 
 ## 6. Portal topology
 | Portal | Route group | Audience | Current behavior |
@@ -83,7 +84,7 @@ Key patterns:
 - Command/query separation where useful; idempotency for money movement and external side effects.
 - Optimistic/row locks for sequence allocation and posting where needed.
 - Append-only journals; reversals are compensating entries.
-- Sandbox adapters for UPI/NEFT/RTGS/IMPS/FASTag/SMS/Email; no live rail integrations.
+- External integrations for UPI/NEFT/RTGS/IMPS/FASTag/SMS/Email are not live; legacy sandbox business actions are disabled.
 
 ## 8. Data architecture
 - PostgreSQL is the system of record for config, identity, ledger, and audit.
