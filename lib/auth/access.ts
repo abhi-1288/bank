@@ -56,11 +56,19 @@ export type ApiAuthorization =
   | { session: Session; permissions: string[]; error?: undefined }
   | { session?: undefined; permissions?: undefined; error: ReturnType<typeof unauthorized> | ReturnType<typeof forbidden> };
 
-export async function authorizeApi(request: NextRequest, permission?: string): Promise<ApiAuthorization> {
+export async function authorizeApi(
+  request: NextRequest,
+  permission?: string | readonly string[],
+): Promise<ApiAuthorization> {
   const session = await getRequestSession(request);
   if (!session) return { error: unauthorized() };
   const permissions = await loadPermissions(session);
-  if (permission && !hasPermission(permissions, permission)) return { error: forbidden() };
+  if (permission) {
+    const allowed = Array.isArray(permission)
+      ? permission.some((code) => hasPermission(permissions, code))
+      : hasPermission(permissions, permission as string);
+    if (!allowed) return { error: forbidden() };
+  }
   return { session, permissions };
 }
 

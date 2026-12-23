@@ -46,6 +46,7 @@ import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import WorkRounded from "@mui/icons-material/WorkRounded";
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import LockClockRounded from "@mui/icons-material/LockClockRounded";
+import SearchRounded from "@mui/icons-material/SearchRounded";
 import { BankLogo } from "@/components/banking/visual-assets";
 import { cn } from "@/lib/utils";
 import type { Portal } from "@/lib/rbac/permissions";
@@ -107,6 +108,8 @@ export function DashboardShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [timeoutWarning, setTimeoutWarning] = useState(false);
   const [idleRemainingSec, setIdleRemainingSec] = useState<number>(900);
   const lastActivityRef = useRef<number>(0);
@@ -181,7 +184,7 @@ export function DashboardShell({
               "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap transition-all duration-150",
               isCompact && "justify-center px-2",
               active
-                ? "bg-gradient-to-r from-[#0b2545] to-[#134e9b] text-white shadow-sm dark:from-[#2563eb] dark:to-[#0d9488]"
+                ? "bg-gradient-to-r from-[#102A43] to-[#1769AA] text-white shadow-sm dark:from-[#2563eb] dark:to-[#0D9488]"
                 : "text-muted hover:bg-surface2 hover:text-ink",
             )}
           >
@@ -213,7 +216,7 @@ export function DashboardShell({
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-surface/95 backdrop-blur transition-all duration-200 lg:flex",
-          collapsed ? "w-[76px] px-2.5 py-5" : "w-[264px] px-4 py-5",
+          collapsed ? "w-[74px] px-2.5 py-4" : "w-[248px] px-3.5 py-4",
         )}
       >
         <div className={cn("mb-6 flex items-center justify-between gap-2", collapsed && "justify-center")}>
@@ -266,8 +269,8 @@ export function DashboardShell({
         )}
       </aside>
 
-      <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]")}>
-        <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md sm:px-6">
+      <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[74px]" : "lg:pl-[248px]")}>
+        <header className="sticky top-0 z-30 flex h-[64px] items-center gap-2.5 border-b border-line bg-surface/92 px-4 backdrop-blur-md sm:px-6">
           <IconButton
             className="lg:!hidden"
             onClick={() => setMobileOpen((v) => !v)}
@@ -286,6 +289,20 @@ export function DashboardShell({
           </div>
 
           <div className="hidden items-center gap-2 md:flex">{actions}</div>
+
+          <Tooltip title="Quick jump search">
+            <IconButton
+              size="small"
+              onClick={() => {
+                setSearchQuery("");
+                setSearchOpen(true);
+              }}
+              aria-label="Quick jump search"
+              sx={{ border: "1px solid var(--line)", borderRadius: 2.5 }}
+            >
+              <SearchRounded sx={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
 
           {user.tenantCode ? (
             <Chip
@@ -369,13 +386,9 @@ export function DashboardShell({
           </Menu>
         </header>
 
-        <div className="no-print border-b border-line bg-surface2/55 px-4 py-1.5 text-[11px] text-muted sm:px-6">
-          {t.sandboxNotice}
-        </div>
-
         {/* Mobile drawer */}
         {mobileOpen ? (
-          <div className="fixed inset-0 top-[68px] z-30 overflow-y-auto bg-surface px-4 py-5 lg:hidden">
+          <div className="fixed inset-0 top-[64px] z-30 overflow-y-auto bg-surface px-4 py-5 lg:hidden">
             {navList(items, false)}
             <div className="mt-5">{actions}</div>
           </div>
@@ -408,6 +421,38 @@ export function DashboardShell({
         </nav>
         <div className="h-16 lg:hidden" />
       </div>
+
+      {/* Quick-jump navigation search dialog */}
+      <Dialog open={searchOpen} onClose={() => setSearchOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>Quick jump</DialogTitle>
+        <DialogContent>
+          <input
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter portal screens…"
+            className="mb-3 h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand"
+          />
+          <div className="max-h-64 space-y-1 overflow-y-auto">
+            {items
+              .filter((item) => renderLabel(item).toLowerCase().includes(searchQuery.trim().toLowerCase()))
+              .map((item) => {
+                const Icon = MUI_ICONS[item.icon];
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setSearchOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink hover:bg-surface2"
+                  >
+                    <Icon sx={{ fontSize: 18, color: "var(--brand-royal)" }} />
+                    <span>{renderLabel(item)}</span>
+                  </Link>
+                );
+              })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Employee 15-min inactivity timeout MUI Dialog */}
       <Dialog open={timeoutWarning} maxWidth="xs" fullWidth>

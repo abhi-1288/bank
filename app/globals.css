@@ -2,16 +2,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f2f5fa;
+  --background: #f5f7fa;
   --surface: #ffffff;
-  --surface-2: #e9eff7;
-  --ink: #0f172a;
-  --muted: #4b5a70;
-  --line: #dce4f0;
-  --brand: #0b2545;
-  --brand-royal: #134e9b;
-  --brand-strong: #071a33;
-  --brand-hover: #134e9b;
+  --surface-2: #edf2f7;
+  --ink: #172b4d;
+  --muted: #64748b;
+  --line: #dbe3ee;
+  --brand: #102a43;
+  --brand-royal: #1769aa;
+  --brand-strong: #0a1c2e;
+  --brand-hover: #1769aa;
   --accent: #0d9488;
   --success: #059669;
   --warning: #d97706;

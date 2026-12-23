@@ -4,6 +4,7 @@ import { auditActor, writeAuditEvent } from "@/lib/bank-admin/audit";
 import { ensureOrgCatalog, listOrgCatalog } from "@/lib/tenant/org-catalog";
 import { createEmployeeIdentity, IdentityCreateError } from "@/lib/identity/create";
 import {
+  deleteEmployeeIdentity,
   IdentityManageError,
   promoteEmployeeIdentity,
   transferEmployeeIdentity,
@@ -279,6 +280,15 @@ export async function promoteEmployee(session: Session, employeeId: string, inpu
   const tenantId = requireTenant(session);
   try {
     return await promoteEmployeeIdentity(session, employeeId, input);
+  } catch (error) {
+    toServiceError(error);
+  }
+}
+
+export async function deleteEmployee(session: Session, employeeId: string) {
+  requireTenant(session);
+  try {
+    return await deleteEmployeeIdentity(session, employeeId);
   } catch (error) {
     toServiceError(error);
   }

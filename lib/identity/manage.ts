@@ -410,6 +410,114 @@ export async function promoteEmployeeIdentity(session: Session, employeeId: stri
   });
 }
 
+export async function deleteEmployeeIdentity(session: Session, employeeId: string) {
+  const tenantId = requireTenant(session);
+  const { actorId, actorName } = actor(session);
+
+  return withTenant(tenantId, async (client) => {
+    const rowRes = await client.query<{
+      employee_id: string;
+      employee_no: string;
+      user_id: string | null;
+      branch_id: string | null;
+      email: string | null;
+      display_name: string | null;
+    }>(
+      `SELECT e.employee_id, e.employee_no, e.user_id, e.branch_id,
+              u.email, u.display_name
+         FROM banking.employees e
+         LEFT JOIN banking.users u ON u.tenant_id = e.tenant_id AND u.user_id = e.user_id
+        WHERE e.tenant_id = $1 AND e.employee_id = $2
+        FOR UPDATE`,
+      [tenantId, employeeId],
+    );
+    const row = rowRes.rows[0];
+    if (!row) throw notFound();
+
+    if (row.user_id && row.user_id === session.userId) {
+      throw new IdentityManageError(
+        403,
+        "SELF_DELETE_DENIED",
+        "You cannot delete your own active administrator account.",
+      );
+    }
+
+    let revokedSessions = 0;
+    let deletedUserRecord = false;
+
+    if (row.user_id) {
+      // Detach as branch manager if referenced
+      await client.query(
+        `UPDATE banking.branches
+            SET manager_user_id = NULL
+          WHERE tenant_id = $1 AND manager_user_id = $2`,
+        [tenantId, row.user_id],
+      );
+
+      // Revoke all active sessions
+      const revoked = await client.query(
+        `UPDATE banking.sessions
+            SET revoked_at = now()
+          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+        [tenantId, row.user_id],
+      );
+      revokedSessions = revoked.rowCount ?? 0;
+
+      // Remove employee role assignments
+      await client.query(
+        `DELETE FROM banking.user_roles WHERE tenant_id = $1 AND user_id = $2`,
+        [tenantId, row.user_id],
+      );
+    }
+
+    // Delete the employee record (cascades employee_transfers & employee_promotions)
+    await client.query(
+      `DELETE FROM banking.employees WHERE tenant_id = $1 AND employee_id = $2`,
+      [tenantId, employeeId],
+    );
+
+    if (row.user_id) {
+      // Only remove the banking.users row & credentials if not linked to a customer record
+      const linkedCustomer = await client.query(
+        `SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND user_id = $2 LIMIT 1`,
+        [tenantId, row.user_id],
+      );
+      if (!linkedCustomer.rowCount) {
+        await client.query(
+          `DELETE FROM banking.credentials WHERE tenant_id = $1 AND user_id = $2`,
+          [tenantId, row.user_id],
+        );
+        await client.query(
+          `DELETE FROM banking.users WHERE tenant_id = $1 AND user_id = $2`,
+          [tenantId, row.user_id],
+        );
+        deletedUserRecord = true;
+      }
+    }
+
+    await writeAudit(client, tenantId, actorId, "IDENTITY.EMPLOYEE_DELETED", row.employee_no, {
+      employeeId: row.employee_id,
+      email: row.email,
+      fullName: row.display_name,
+      branchId: row.branch_id,
+      revokedSessions,
+      deletedUserRecord,
+      actorName,
+    });
+
+    return {
+      deleted: {
+        employeeId: row.employee_id,
+        employeeNo: row.employee_no,
+        email: row.email,
+        fullName: row.display_name,
+        revokedSessions,
+        deletedUserRecord,
+      },
+    };
+  });
+}
+
 export async function listEmployeeTransfers(session: Session, employeeId: string) {
   const tenantId = requireTenant(session);
 

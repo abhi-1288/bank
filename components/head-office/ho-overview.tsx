@@ -1,195 +1,162 @@
 "use client";
 
 import Link from "next/link";
-import { Building2, CheckSquare, Landmark, Users, Wallet } from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { AlertTriangle, ArrowRight, Building2, CheckSquare, Landmark, RefreshCw, Users, Wallet } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { usePortalData } from "@/components/banking/portal-data-hook";
+import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
 import { StatCard } from "@/components/ui/stat-card";
-import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
-import { formatINR } from "@/lib/format";
-import type {
-  ApprovalRequestRecord,
-  BankAccount,
-  BranchRecord,
-  CustomerRecord,
-  DepositRecord,
-  EmployeeRecord,
-  LoanRecord,
-} from "@/lib/bank-engine/types";
+import { Button } from "@/components/ui/button";
+import { formatDateTime, formatINR } from "@/lib/format";
 
-interface Payload {
-  branches: BranchRecord[];
-  employees: EmployeeRecord[];
-  customers: CustomerRecord[];
-  accounts: BankAccount[];
-  deposits: DepositRecord[];
-  loans: LoanRecord[];
-  approvals: ApprovalRequestRecord[];
+interface HeadOfficeOverviewPayload {
+  stats: {
+    totalBranches: number;
+    activeBranches: number;
+    totalEmployees: number;
+    totalCustomers: number;
+    pendingKyc: number;
+    totalAccounts: number;
+    activeAccounts: number;
+    totalDepositsBalancePaise: number;
+    termDepositsPaise: number;
+    activeLoans: number;
+    loanOutstandingPaise: number;
+    pendingApprovals: number;
+    openFraudAlerts: number;
+  };
+  branchPerformance: Array<{
+    branchCode: string;
+    name: string;
+    city: string;
+    employees: number;
+    customers: number;
+    balancePaise: number;
+  }>;
+  recentJournals: Array<{
+    id: string;
+    reference: string;
+    channel: string;
+    narration: string;
+    status: string;
+    amountPaise: number;
+    postedAt: string;
+  }>;
+  recentAudits: Array<{
+    id: string;
+    action: string;
+    entityType: string | null;
+    entityId: string | null;
+    createdAt: string;
+  }>;
+  generatedAt: string;
 }
 
 export function HeadOfficeOverview() {
-  const { data, loading } = useSandboxData<Payload>();
+  const { data, loading, refreshing, error, refresh } = usePortalData<HeadOfficeOverviewPayload>("/api/v1/head-office/overview");
 
-  if (loading || !data) {
+  if (loading && !data) return <PortalLoadingSkeleton cards={8} rows={6} />;
+  if (error || !data) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="panel h-24 animate-pulse bg-surface2/60" />
-        ))}
-      </div>
+      <PortalErrorState
+        error={error ?? { message: "No response received.", status: 500, code: "EMPTY_RESPONSE", kind: "error" }}
+        onRetry={() => void refresh()}
+      />
     );
   }
 
-  const totalDeposits =
-    data.accounts.reduce((s, a) => s + a.ledgerBalancePaise, 0) +
-    data.deposits.reduce((s, d) => s + d.principalOrInstallmentPaise, 0);
-  const totalLoans = data.loans.reduce((s, l) => s + l.outstandingPaise, 0);
-  const pendingApprovals = data.approvals.filter((a) => a.status === "PENDING");
-
-  const branchPerf = data.branches.map((b) => ({
-    name: b.branchCode,
-    deposits: Math.round(
-      data.accounts
-        .filter((a) => a.homeBranchId === b.id)
-        .reduce((s, a) => s + a.ledgerBalancePaise, 0) / 10000000,
-    ), // in ₹ Lakhs
-    vault: Math.round(b.vaultBalancePaise / 10000000),
-  }));
-
-  const liquidityTrend = [
-    {
-      month: "Current",
-      deposits: Math.round(totalDeposits / 10000000),
-      loans: Math.round(totalLoans / 10000000),
-    },
-  ];
+  const s = data.stats;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Total Deposits"
-          value={formatINR(totalDeposits, true)}
-          tone="success"
-          hint={`${data.accounts.length} accounts · ${data.deposits.length} FD/RD`}
-          icon={<Wallet className="size-4" />}
-        />
-        <StatCard
-          label="Loan Portfolio"
-          value={formatINR(totalLoans, true)}
-          hint={`${data.loans.length} active facilities`}
-          icon={<Landmark className="size-4" />}
-        />
-        <StatCard
-          label="Branches & Staff"
-          value={`${data.branches.length} / ${data.employees.length}`}
-          hint={`${data.customers.length} customers onboarded`}
-          icon={<Building2 className="size-4" />}
-        />
-        <StatCard
-          label="Pending Approvals"
-          value={pendingApprovals.length}
-          tone="warning"
-          hint="Maker-checker queue"
-          icon={<CheckSquare className="size-4" />}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted">
+          Snapshot generated {formatDateTime(data.generatedAt)} · Live PostgreSQL tenant aggregates
+        </p>
+        <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+          <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh
+        </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Branches" value={s.totalBranches} hint={`${s.activeBranches} active`} icon={<Building2 className="size-5" />} />
+        <StatCard label="Employees" value={s.totalEmployees} hint="Across all departments" icon={<Users className="size-5" />} />
+        <StatCard label="Customers" value={s.totalCustomers} hint={`${s.pendingKyc} pending KYC`} icon={<Users className="size-5" />} tone="success" />
+        <StatCard label="Operative balances" value={formatINR(s.totalDepositsBalancePaise, true)} hint={`${s.activeAccounts} active accounts`} icon={<Wallet className="size-5" />} tone="success" />
+        <StatCard label="Term deposits (FD/RD)" value={formatINR(s.termDepositsPaise, true)} icon={<Landmark className="size-5" />} />
+        <StatCard label="Loan portfolio" value={formatINR(s.loanOutstandingPaise, true)} hint={`${s.activeLoans} active loans`} icon={<Landmark className="size-5" />} tone="warning" />
+        <StatCard label="Pending approvals" value={s.pendingApprovals} hint="Maker-checker queue" icon={<CheckSquare className="size-5" />} tone={s.pendingApprovals > 0 ? "warning" : "brand"} />
+        <StatCard label="Open fraud alerts" value={s.openFraudAlerts} hint="Compliance review queue" icon={<AlertTriangle className="size-5" />} tone={s.openFraudAlerts > 0 ? "danger" : "success"} />
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Deposits vs. loans snapshot" subtitle="₹ Lakhs · live ledger totals (zero dummy data)" />
-          <CardBody className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={liquidityTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--muted)" }} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--muted)" }} />
-                <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--line)", fontSize: 12 }} />
-                <Area type="monotone" dataKey="deposits" stroke="#0f3d6e" fill="#0f3d6e" fillOpacity={0.14} name="Deposits (₹L)" />
-                <Area type="monotone" dataKey="loans" stroke="#059669" fill="#059669" fillOpacity={0.14} name="Loans (₹L)" />
-              </AreaChart>
-            </ResponsiveContainer>
+          <CardHeader title="Branch footprint & volume" subtitle="Employees and customers per branch" />
+          <CardBody>
+            {data.branchPerformance.length === 0 ? (
+              <PortalEmptyState title="No branch records" description="Create branches to view comparative metrics." />
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data.branchPerformance}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.2)" />
+                    <XAxis dataKey="branchCode" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="employees" name="Employees" fill="#102A43" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="customers" name="Customers" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader title="Branch balance & vault" subtitle="₹ Lakhs by branch code" />
-          <CardBody className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={branchPerf}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--muted)" }} />
-                <YAxis tick={{ fontSize: 11, fill: "var(--muted)" }} />
-                <Tooltip contentStyle={{ background: "var(--surface)", borderColor: "var(--line)", fontSize: 12 }} />
-                <Bar dataKey="deposits" fill="#0f3d6e" radius={[6, 6, 0, 0]} name="Deposits (₹L)" />
-                <Bar dataKey="vault" fill="#059669" radius={[6, 6, 0, 0]} name="Vault Cash (₹L)" />
-              </BarChart>
-            </ResponsiveContainer>
+          <CardHeader
+            title="Recent ledger postings"
+            subtitle="Balanced double-entry journals"
+            action={
+              <Link href="/head-office/ledger" className="text-xs font-semibold text-brand hover:underline">
+                Open ledger <ArrowRight className="inline size-3" />
+              </Link>
+            }
+          />
+          <CardBody>
+            {data.recentJournals.length === 0 ? (
+              <PortalEmptyState title="No journal entries" description="Posted transactions will appear here automatically." />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <th className="py-2 pr-2">Ref</th>
+                      <th className="py-2 pr-2">Channel</th>
+                      <th className="py-2 pr-2 text-right">Amount</th>
+                      <th className="py-2 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/60">
+                    {data.recentJournals.map((j) => (
+                      <tr key={j.id}>
+                        <td className="py-2.5 pr-2">
+                          <div className="font-mono font-semibold text-ink">{j.reference}</div>
+                          <div className="max-w-[180px] truncate text-[11px] text-muted">{j.narration}</div>
+                        </td>
+                        <td className="py-2.5 pr-2 text-muted">{j.channel}</td>
+                        <td className="tabular py-2.5 pr-2 text-right font-semibold text-ink">{formatINR(j.amountPaise)}</td>
+                        <td className="py-2.5 text-right"><StatusBadge status={j.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardBody>
         </Card>
-      </div>
-
-      <Card>
-        <CardHeader
-          title="Priority approvals awaiting Head Office"
-          subtitle="Strict separation of maker and checker enforced server-side"
-          action={
-            <Link href="/head-office/approvals">
-              <Button variant="secondary" size="sm">Open queue</Button>
-            </Link>
-          }
-        />
-        <div className="scroll-thin overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs text-muted">
-                <th className="px-5 py-3 font-medium">Request</th>
-                <th className="px-5 py-3 font-medium">Action</th>
-                <th className="px-5 py-3 font-medium">Maker</th>
-                <th className="px-5 py-3 font-medium text-right">SLA</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pendingApprovals.slice(0, 5).map((a) => (
-                <tr key={a.id} className="border-b border-line/70 last:border-0">
-                  <td className="px-5 py-3 font-medium text-ink">{a.title}</td>
-                  <td className="px-5 py-3 font-mono text-xs text-muted">{a.actionType}</td>
-                  <td className="px-5 py-3 text-xs text-ink">{a.makerName}</td>
-                  <td className="px-5 py-3 text-right tabular text-xs text-muted">{a.slaHours}h</td>
-                  <td className="px-5 py-3"><StatusBadge status={a.status} /></td>
-                </tr>
-              ))}
-              {pendingApprovals.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-sm text-muted">
-                    No pending approvals in the queue.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <div className="flex flex-wrap gap-2">
-        <Link href="/head-office/branches"><Button variant="secondary" size="sm"><Building2 className="size-3.5" aria-hidden /> Branches &amp; IFSC</Button></Link>
-        <Link href="/head-office/employees"><Button variant="secondary" size="sm"><Users className="size-3.5" aria-hidden /> Employees</Button></Link>
-        <Link href="/head-office/ledger"><Button variant="secondary" size="sm"><Landmark className="size-3.5" aria-hidden /> General Ledger</Button></Link>
-        <Link href="/head-office/reports"><Button variant="secondary" size="sm">Reports &amp; Exports</Button></Link>
-        <Link href="/head-office/compliance"><Button variant="secondary" size="sm">Compliance &amp; Risk</Button></Link>
       </div>
     </div>
   );

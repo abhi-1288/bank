@@ -9,13 +9,13 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
     palette: {
       mode,
       primary: {
-        main: isDark ? "#3b82f6" : "#0b2545",
-        light: isDark ? "#60a5fa" : "#134e9b",
-        dark: isDark ? "#1d4ed8" : "#071a33",
+        main: isDark ? "#3b82f6" : "#102A43",
+        light: isDark ? "#60a5fa" : "#1769AA",
+        dark: isDark ? "#1d4ed8" : "#0a1c2e",
         contrastText: "#ffffff",
       },
       secondary: {
-        main: isDark ? "#2dd4bf" : "#0d9488",
+        main: isDark ? "#2dd4bf" : "#0D9488",
         light: isDark ? "#5eead4" : "#14b8a6",
         dark: isDark ? "#0f766e" : "#0f766e",
         contrastText: isDark ? "#042f2e" : "#ffffff",
@@ -24,20 +24,20 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
         main: isDark ? "#34d399" : "#059669",
       },
       warning: {
-        main: isDark ? "#fbbf24" : "#d97706",
+        main: isDark ? "#fbbf24" : "#D97706",
       },
       error: {
-        main: isDark ? "#f87171" : "#dc2626",
+        main: isDark ? "#f87171" : "#DC2626",
       },
       background: {
-        default: isDark ? "#08111f" : "#f2f5fa",
-        paper: isDark ? "#0f1b2e" : "#ffffff",
+        default: isDark ? "#08111f" : "#F5F7FA",
+        paper: isDark ? "#0f1b2e" : "#FFFFFF",
       },
       text: {
-        primary: isDark ? "#f1f5f9" : "#0f172a",
-        secondary: isDark ? "#94a3b8" : "#4b5a70",
+        primary: isDark ? "#f1f5f9" : "#172B4D",
+        secondary: isDark ? "#94a3b8" : "#64748B",
       },
-      divider: isDark ? "#1f304b" : "#dce4f0",
+      divider: isDark ? "#1f304b" : "#dbe3ee",
     },
     shape: {
       borderRadius: 12,
@@ -73,11 +73,11 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
             style: {
               background: isDark
                 ? "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)"
-                : "linear-gradient(135deg, #0b2545 0%, #134e9b 100%)",
+                : "linear-gradient(135deg, #102A43 0%, #1769AA 100%)",
               "&:hover": {
                 background: isDark
                   ? "linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)"
-                  : "linear-gradient(135deg, #071a33 0%, #0f3d7a 100%)",
+                  : "linear-gradient(135deg, #0a1c2e 0%, #12568c 100%)",
               },
             },
           },

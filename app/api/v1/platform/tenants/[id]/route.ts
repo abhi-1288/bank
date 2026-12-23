@@ -1,48 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApi } from "@/lib/auth/access";
-import { queryOne } from "@/lib/db/pool";
-import { writePlatformAudit } from "@/lib/audit/audit";
-import { badRequest, notFound } from "@/lib/http/problem";
+import { query } from "@/lib/db/pool";
+import { badRequest, notFound, validationErrors } from "@/lib/http/problem";
+import { serviceErrorResponse } from "@/lib/http/service-error";
 import { tenantStatusSchema, uuidSchema } from "@/lib/validation";
 
-const patchSchema = z.object({ status: tenantStatusSchema }).strict();
+const updateTenantSchema = z.object({
+  status: tenantStatusSchema,
+});
 
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const auth = await authorizeApi(request, "platform.tenant.read");
-  if (auth.error) return auth.error;
-  const { id } = await context.params;
-  if (!uuidSchema.safeParse(id).success) return badRequest("Tenant id must be a UUID.");
-  const tenant = await queryOne("SELECT * FROM platform.tenants WHERE tenant_id = $1", [id]);
-  if (!tenant) return notFound("Tenant not found.");
-  return NextResponse.json({ tenant });
-}
-
-export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
   const auth = await authorizeApi(request, "platform.tenant.update");
   if (auth.error) return auth.error;
+
   const { id } = await context.params;
-  if (!uuidSchema.safeParse(id).success) return badRequest("Tenant id must be a UUID.");
-  const body = await request.json().catch(() => null);
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return badRequest("Only status can be updated here.", validationErrorsLocal(parsed.error.issues));
+  if (!uuidSchema.safeParse(id).success) {
+    return badRequest("Invalid tenant ID format.");
+  }
 
-  const result = await queryOne(
-    `UPDATE platform.tenants SET status = $2, updated_at = now() WHERE tenant_id = $1 RETURNING *`,
-    [id, parsed.data.status],
-  );
-  if (!result) return notFound("Tenant not found.");
-  await writePlatformAudit({
-    actorId: auth.session.platformUserId,
-    actorType: "PLATFORM_USER",
-    action: "PLATFORM.TENANT.STATUS_CHANGED",
-    entityType: "TENANT",
-    entityId: id,
-    payload: { status: parsed.data.status },
-  });
-  return NextResponse.json({ tenant: result });
-}
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Request body must be valid JSON.");
+  }
+  const parsed = updateTenantSchema.safeParse(body);
+  if (!parsed.success) {
+    return badRequest("Invalid tenant status payload.", validationErrors(parsed.error.issues));
+  }
 
-function validationErrorsLocal(issues: Array<{ path: PropertyKey[]; message: string }>) {
-  return issues.map((issue) => ({ field: issue.path.join(".") || "body", message: issue.message }));
+  try {
+    const updated = await query<{
+      tenant_id: string;
+      tenant_code: string;
+      display_name: string;
+      status: string;
+    }>(
+      `UPDATE platform.tenants
+          SET status = $2
+        WHERE tenant_id = $1
+        RETURNING tenant_id, tenant_code, display_name, status`,
+      [id, parsed.data.status],
+    );
+    if (!updated.rows[0]) {
+      return notFound("Tenant bank not found.");
+    }
+    return NextResponse.json({
+      ok: true,
+      tenant: {
+        id: updated.rows[0].tenant_id,
+        tenantCode: updated.rows[0].tenant_code,
+        displayName: updated.rows[0].display_name,
+        status: updated.rows[0].status,
+      },
+    });
+  } catch (error) {
+    return serviceErrorResponse(error, "Unable to update tenant status");
+  }
 }

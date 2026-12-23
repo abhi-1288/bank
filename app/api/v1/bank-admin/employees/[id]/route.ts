@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
-import { getEmployeeDetails, updateEmployee } from "@/lib/bank-admin/employees";
+import { deleteEmployee, getEmployeeDetails, updateEmployee } from "@/lib/bank-admin/employees";
 import { badRequest, forbidden, validationErrors } from "@/lib/http/problem";
 import { serviceErrorResponse } from "@/lib/http/service-error";
 import { employeeUpdateSchema, uuidSchema } from "@/lib/validation";
@@ -50,5 +50,19 @@ export async function PATCH(request: NextRequest, context: Context) {
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     return serviceErrorResponse(error, "Unable to update employee");
+  }
+}
+
+export async function DELETE(request: NextRequest, context: Context) {
+  const auth = await authorizeApi(request, "tenant.employee.update");
+  if (auth.error) return auth.error;
+  const { id } = await context.params;
+  const parsedId = uuidSchema.safeParse(id);
+  if (!parsedId.success) return badRequest("Invalid employee id.");
+  try {
+    const result = await deleteEmployee(auth.session, parsedId.data);
+    return NextResponse.json({ ok: true, ...result });
+  } catch (error) {
+    return serviceErrorResponse(error, "Unable to delete employee");
   }
 }

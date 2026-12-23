@@ -225,9 +225,9 @@ export async function createCustomerIdentity(session: Session, input: CustomerCr
     }
 
     const user = await client.query<{ user_id: string }>(
-      `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status)
-       VALUES ($1,'CUSTOMER',$2,$3,'ACTIVE') RETURNING user_id`,
-      [tenantId, input.email, input.fullName],
+      `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status, mobile)
+       VALUES ($1,'CUSTOMER',$2,$3,'ACTIVE',$4) RETURNING user_id`,
+      [tenantId, input.email.trim().toLowerCase(), input.fullName.trim(), input.mobile?.trim() || null],
     );
     const userId = user.rows[0].user_id;
     await client.query(

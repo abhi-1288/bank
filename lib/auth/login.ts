@@ -124,7 +124,10 @@ export async function authenticate(input: {
     client
       .query<{ user_id: string; email: string; display_name: string }>(
         `SELECT user_id, email, display_name FROM banking.users
-          WHERE tenant_id = $1 AND email = $2 AND user_type = $3 AND status = 'ACTIVE'`,
+          WHERE tenant_id = $1
+            AND (email = $2 OR regexp_replace(COALESCE(mobile, ''), '\\D', '', 'g') IN ($2, '91' || $2))
+            AND user_type = $3
+            AND status = 'ACTIVE'`,
         [tenant.tenant_id, input.email, userType],
       )
       .then((r) => r.rows[0] ?? null),

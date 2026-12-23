@@ -1,169 +1,141 @@
 "use client";
 
-import { useState } from "react";
-import { Download, Mail, Printer } from "lucide-react";
-import { Card, CardHeader } from "@/components/ui/card";
+import { useMemo, useState } from "react";
+import { Download, RefreshCw } from "lucide-react";
+import { downloadCsv, usePortalData } from "@/components/banking/portal-data-hook";
+import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
-import { downloadCsv, useSandboxData } from "@/components/banking/portal-data-hook";
-import { useApp } from "@/components/providers/app-providers";
 import { formatDateTime, formatINR } from "@/lib/format";
-import type { BankAccount, JournalEntry } from "@/lib/bank-engine/types";
 
-interface StatementsSnapshot {
-  accounts: BankAccount[];
-  journals: JournalEntry[];
+interface StatementsPayload {
+  accounts: Array<{ accountNumber: string; ifsc: string; balancePaise: number }>;
+  entries: Array<{
+    id: string;
+    reference: string;
+    channel: string;
+    narration: string;
+    status: string;
+    accountNumber: string;
+    debitPaise: number;
+    creditPaise: number;
+    postedAt: string;
+  }>;
 }
 
 export function CustomerStatementsConsole() {
-  const { data, loading } = useSandboxData<StatementsSnapshot>();
-  const { notify } = useApp();
-  const [accountFilter, setAccountFilter] = useState("ALL");
-  const [search, setSearch] = useState("");
-  const [fromDate, setFromDate] = useState("");
+  const { data, loading, refreshing, error, refresh } = usePortalData<StatementsPayload>("/api/v1/customer/statements");
+  const [accountFilter, setAccountFilter] = useState("");
+  const [query, setQuery] = useState("");
 
-  if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
+  const filtered = useMemo(
+    () =>
+      (data?.entries ?? []).filter((e) => {
+        if (accountFilter && e.accountNumber !== accountFilter) return false;
+        if (!query) return true;
+        return `${e.reference} ${e.narration} ${e.channel}`.toLowerCase().includes(query.toLowerCase());
+      }),
+    [data, accountFilter, query],
+  );
 
-  const myNumbers = new Set(data.accounts.map((a) => a.accountNumber));
-
-  const rows = data.journals
-    .filter((j) => {
-      const q = search.trim().toLowerCase();
-      const matchesQ = !q || j.narration.toLowerCase().includes(q) || j.reference.toLowerCase().includes(q);
-      const matchesAcc =
-        accountFilter === "ALL" || j.lines.some((l) => l.accountNumber === accountFilter);
-      const matchesDate = !fromDate || j.postedAt.slice(0, 10) >= fromDate;
-      return matchesQ && matchesAcc && matchesDate;
-    })
-    .map((j) => {
-      const line =
-        (accountFilter !== "ALL"
-          ? j.lines.find((l) => l.accountNumber === accountFilter)
-          : j.lines.find((l) => l.accountNumber && myNumbers.has(l.accountNumber))) ?? j.lines[0];
-      return {
-        id: j.id,
-        postedAt: j.postedAt,
-        reference: j.reference,
-        narration: j.narration,
-        channel: j.channel,
-        accountNumber: line?.accountNumber ?? "—",
-        debitPaise: line?.debitPaise ?? 0,
-        creditPaise: line?.creditPaise ?? 0,
-        status: j.status,
-      };
-    });
-
-  function handleCsvExport() {
+  const exportCsv = () => {
     downloadCsv(
       "account-statement.csv",
       ["Date", "Reference", "Account", "Channel", "Narration", "Debit (INR)", "Credit (INR)", "Status"],
-      rows.map((r) => [
-        formatDateTime(r.postedAt),
-        r.reference,
-        r.accountNumber,
-        r.channel,
-        r.narration,
-        (r.debitPaise / 100).toFixed(2),
-        (r.creditPaise / 100).toFixed(2),
-        r.status,
+      filtered.map((e) => [
+        e.postedAt,
+        e.reference,
+        e.accountNumber,
+        e.channel,
+        e.narration,
+        (e.debitPaise / 100).toFixed(2),
+        (e.creditPaise / 100).toFixed(2),
+        e.status,
       ]),
     );
-    notify("success", "Statement CSV downloaded");
+  };
+
+  if (loading && !data) return <PortalLoadingSkeleton cards={0} rows={6} />;
+  if (error || !data) {
+    return (
+      <PortalErrorState
+        error={error ?? { message: "No response received.", status: 500, code: "EMPTY_RESPONSE", kind: "error" }}
+        onRetry={() => void refresh()}
+      />
+    );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} className="h-10 w-56">
-            <option value="ALL">All accounts</option>
-            {data.accounts.map((a) => (
-              <option key={a.id} value={a.accountNumber}>
-                {a.accountNumber} ({a.productCode})
-              </option>
-            ))}
-          </Select>
-          <Input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="h-10 w-40"
-          />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search narration or ref…"
-            className="h-10 w-56"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" onClick={handleCsvExport}>
-            <Download className="size-4" /> Export CSV
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => window.print()}>
-            <Printer className="size-4" /> Print / PDF
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              notify("info", "Email Statement (Sandbox)", "Statement PDF dispatch logged to Sandbox Email adapter.")
-            }
-          >
-            <Mail className="size-4" /> Email (Sandbox)
-          </Button>
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader
-          title="Account statement"
-          subtitle={`${rows.length} ledger transaction(s) matching current filters`}
-        />
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-5 py-3">Date & Ref</th>
-                <th className="px-4 py-3">Account</th>
-                <th className="px-4 py-3">Narration</th>
-                <th className="px-4 py-3">Channel</th>
-                <th className="px-4 py-3 text-right">Debit</th>
-                <th className="px-4 py-3 text-right">Credit</th>
-                <th className="px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-surface2/40">
-                  <td className="px-5 py-3">
-                    <p className="text-xs text-ink">{formatDateTime(r.postedAt)}</p>
-                    <p className="font-mono text-[11px] text-muted">{r.reference}</p>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">{r.accountNumber}</td>
-                  <td className="px-4 py-3 text-xs text-ink">{r.narration}</td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-muted">{r.channel}</td>
-                  <td className="px-4 py-3 text-right font-mono text-xs text-ink tabular">
-                    {r.debitPaise > 0 ? formatINR(r.debitPaise) : "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular">
-                    {r.creditPaise > 0 ? formatINR(r.creditPaise) : "—"}
-                  </td>
-                  <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
-                </tr>
+    <Card>
+      <CardHeader
+        title="Account statements"
+        subtitle="Verified PostgreSQL journal lines for your accounts"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={accountFilter}
+              onChange={(e) => setAccountFilter(e.target.value)}
+              className="h-9 rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink"
+            >
+              <option value="">All accounts</option>
+              {data.accounts.map((a) => (
+                <option key={a.accountNumber} value={a.accountNumber}>{a.accountNumber}</option>
               ))}
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-muted">
-                    No transactions match the selected filters.
-                  </td>
+            </select>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search ref or narration…"
+              className="h-9 w-48 rounded-lg border border-line bg-surface px-3 text-xs text-ink"
+            />
+            <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+            <Button size="sm" onClick={exportCsv} disabled={filtered.length === 0}>
+              <Download className="size-3.5" /> CSV
+            </Button>
+          </div>
+        }
+      />
+      <CardBody>
+        {filtered.length === 0 ? (
+          <PortalEmptyState title="No statement entries" description="No transactions match the selected account or filter." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">Reference</th>
+                  <th className="px-3 py-2.5">Description</th>
+                  <th className="px-3 py-2.5">Channel</th>
+                  <th className="px-3 py-2.5 text-right">Debit</th>
+                  <th className="px-3 py-2.5 text-right">Credit</th>
+                  <th className="px-3 py-2.5 text-right">Status</th>
                 </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </div>
+              </thead>
+              <tbody className="divide-y divide-line/60">
+                {filtered.map((e) => (
+                  <tr key={`${e.id}-${e.accountNumber}`} className="hover:bg-surface2/60">
+                    <td className="px-3 py-2.5 text-muted">{formatDateTime(e.postedAt)}</td>
+                    <td className="px-3 py-2.5 font-mono font-semibold text-ink">{e.reference}</td>
+                    <td className="px-3 py-2.5 text-ink">{e.narration}</td>
+                    <td className="px-3 py-2.5 text-muted">{e.channel}</td>
+                    <td className="tabular px-3 py-2.5 text-right text-rose-700 dark:text-rose-300">
+                      {e.debitPaise > 0 ? formatINR(e.debitPaise) : "—"}
+                    </td>
+                    <td className="tabular px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-300">
+                      {e.creditPaise > 0 ? formatINR(e.creditPaise) : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right"><StatusBadge status={e.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardBody>
+    </Card>
   );
 }
