@@ -178,11 +178,74 @@ export const employeeCreateSchema = z.object({
 export const customerCreateSchema = z.object({
   fullName: z.string().trim().min(2).max(200),
   email: z.string().trim().toLowerCase().email().max(254),
-  mobile: z.string().trim().min(10).max(15).optional(),
+  mobile: z.string().trim().min(10).max(15).optional().or(z.literal("")),
   customerNo: z.string().trim().min(2).max(40).optional(),
   branchId: uuidSchema.optional(),
   customerType: z.enum(["INDIVIDUAL", "BUSINESS", "JOINT", "MINOR"]).default("INDIVIDUAL"),
   password: createPasswordSchema,
+  dob: isoDateSchema.optional().or(z.literal("")),
+  gender: z.string().trim().max(24).optional().or(z.literal("")),
+  nationality: z.string().trim().max(64).optional().or(z.literal("")),
+  category: z.string().trim().max(48).optional().or(z.literal("")),
+  residentialAddress: z.string().trim().max(400).optional().or(z.literal("")),
+  permanentAddress: z.string().trim().max(400).optional().or(z.literal("")),
+  city: z.string().trim().max(100).optional().or(z.literal("")),
+  district: z.string().trim().max(100).optional().or(z.literal("")),
+  state: z.string().trim().max(100).optional().or(z.literal("")),
+  pinCode: z.string().trim().max(12).optional().or(z.literal("")),
+  occupation: z.string().trim().max(120).optional().or(z.literal("")),
+  annualIncomeRupees: z.coerce.number().min(0).max(10_000_000_000).optional(),
+  pan: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Enter a valid 10-character PAN (e.g. ABCDE1234F)")
+    .optional()
+    .or(z.literal("")),
+  riskClass: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
+  nomineeName: z.string().trim().max(160).optional().or(z.literal("")),
+  nomineeRelation: z.string().trim().max(64).optional().or(z.literal("")),
+  nomineeDob: isoDateSchema.optional().or(z.literal("")),
+  nomineeAddress: z.string().trim().max(400).optional().or(z.literal("")),
+  signatureSerialNo: z.string().trim().max(64).optional().or(z.literal("")),
+  submitKycApproval: z.boolean().optional(),
+});
+
+export const accountOpenRequestSchema = z.object({
+  productId: uuidSchema,
+  branchId: uuidSchema.optional(),
+  nomineeName: z.string().trim().max(160).optional().or(z.literal("")),
+  nomineeRelation: z.string().trim().max(64).optional().or(z.literal("")),
+  nomineeDob: isoDateSchema.optional().or(z.literal("")),
+  nomineeAddress: z.string().trim().max(400).optional().or(z.literal("")),
+  openingDepositRupees: z.coerce.number().min(0).max(100_000_000).default(0),
+  notes: z.string().trim().max(400).optional().or(z.literal("")),
+  submitForApproval: z.boolean().optional(),
+});
+
+export const serviceRequestCreateSchema = z.object({
+  customerId: uuidSchema,
+  accountId: uuidSchema.optional().or(z.literal("")),
+  category: z.enum([
+    "KYC_UPDATE",
+    "ADDRESS_CHANGE",
+    "NOMINEE_UPDATE",
+    "CHEQUE_BOOK",
+    "CARD_REQUEST",
+    "STATEMENT_REQUEST",
+    "PASSBOOK",
+    "ACCOUNT_CLOSURE",
+    "GENERAL_INQUIRY",
+  ]),
+  subject: z.string().trim().min(3).max(200),
+  description: z.string().trim().min(5).max(1000),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
+});
+
+export const serviceRequestUpdateSchema = z.object({
+  requestId: uuidSchema,
+  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED", "REJECTED"]),
+  resolutionNote: z.string().trim().max(500).optional(),
 });
 
 export const employeeStatusSchema = z.enum(["INVITED", "ACTIVE", "SUSPENDED", "TERMINATED"]);

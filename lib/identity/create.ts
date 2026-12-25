@@ -2,6 +2,8 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { hashPassword } from "@/lib/auth/password";
 import type { Session } from "@/lib/auth/session";
+import { requireBranchScope } from "@/lib/banking/branch-scope";
+import { hashPanForTenant, maskPan } from "@/lib/banking/documents";
 import { withTenant } from "@/lib/db/pool";
 import { newId } from "@/lib/utils";
 
@@ -40,6 +42,26 @@ export interface CustomerCreateInput {
   branchId?: string;
   customerType: "INDIVIDUAL" | "BUSINESS" | "JOINT" | "MINOR";
   password: string;
+  dob?: string;
+  gender?: string;
+  nationality?: string;
+  category?: string;
+  residentialAddress?: string;
+  permanentAddress?: string;
+  city?: string;
+  district?: string;
+  state?: string;
+  pinCode?: string;
+  occupation?: string;
+  annualIncomeRupees?: number;
+  pan?: string;
+  riskClass?: "LOW" | "MEDIUM" | "HIGH";
+  nomineeName?: string;
+  nomineeRelation?: string;
+  nomineeDob?: string;
+  nomineeAddress?: string;
+  signatureSerialNo?: string;
+  submitKycApproval?: boolean;
 }
 
 function requireTenant(session: Session): string {
@@ -189,8 +211,13 @@ export async function createEmployeeIdentity(session: Session, input: EmployeeCr
 
 export async function createCustomerIdentity(session: Session, input: CustomerCreateInput) {
   const tenantId = requireTenant(session);
-  const branchId = input.branchId ?? session.branchId ?? undefined;
-  const { actorId } = actor(session);
+  const { actorId, actorName } = actor(session);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const normalizedMobile = input.mobile?.trim() || null;
+  const panClean = input.pan?.trim().toUpperCase() || null;
+  const panMasked = panClean ? maskPan(panClean) : null;
+  const panHash = panClean ? hashPanForTenant(tenantId, panClean) : null;
+  const annualIncomePaise = Math.max(0, Math.round((input.annualIncomeRupees ?? 0) * 100));
 
   const passwordHash = await hashPassword(input.password);
   return withTenant(tenantId, async (client) => {
@@ -202,68 +229,205 @@ export async function createCustomerIdentity(session: Session, input: CustomerCr
       throw new IdentityCreateError(400, "UNKNOWN_ROLE", "The RetailCustomer role is not configured for this bank.");
     }
 
-    const customerNo = input.customerNo ?? shortCode("CUST");
-    const existing = await client.query(
-      `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND email = $2
-       UNION ALL SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND customer_no = $3 LIMIT 1`,
-      [tenantId, input.email, customerNo],
-    );
-    if (existing.rowCount) {
-      throw new IdentityCreateError(409, "CUSTOMER_EXISTS", "A customer with this email or customer number already exists.");
-    }
+    // Never trust client-supplied branchId for BRANCH portal staff — always use employee's assigned branch
+    const scopeBranchId = await requireBranchScope(client, session);
+    const branchId = scopeBranchId ?? input.branchId ?? session.branchId ?? undefined;
 
     let branch: string | null = null;
     if (branchId) {
-      const found = await client.query(
-        `SELECT 1 FROM banking.branches WHERE tenant_id = $1 AND branch_id = $2`,
+      const found = await client.query<{ branch_id: string }>(
+        `SELECT branch_id FROM banking.branches WHERE tenant_id = $1 AND branch_id = $2 LIMIT 1`,
         [tenantId, branchId],
       );
-      if (!found.rowCount) {
+      if (!found.rows[0]) {
         throw new IdentityCreateError(400, "UNKNOWN_BRANCH", "The selected branch does not exist.");
       }
-      branch = branchId;
+      branch = found.rows[0].branch_id;
+    }
+
+    const customerNo = input.customerNo?.trim() || shortCode("CUST");
+    const signatureSerialNo = input.signatureSerialNo?.trim() || `SIG-${customerNo}`;
+
+    const duplicateChecks: string[] = [];
+    const existingEmail = await client.query(
+      `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND lower(email) = $2 LIMIT 1`,
+      [tenantId, normalizedEmail],
+    );
+    if (existingEmail.rowCount) duplicateChecks.push("email");
+
+    const existingCustNo = await client.query(
+      `SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND (customer_no = $2 OR signature_serial_no = $3) LIMIT 1`,
+      [tenantId, customerNo, signatureSerialNo],
+    );
+    if (existingCustNo.rowCount) duplicateChecks.push("customer number or signature serial");
+
+    if (normalizedMobile) {
+      const digits = normalizedMobile.replace(/\D/g, "").slice(-10);
+      if (digits.length === 10) {
+        const existingMobile = await client.query(
+          `SELECT 1 FROM banking.customers
+            WHERE tenant_id = $1 AND right(regexp_replace(COALESCE(mobile, ''), '\\D', '', 'g'), 10) = $2
+            LIMIT 1`,
+          [tenantId, digits],
+        );
+        if (existingMobile.rowCount) duplicateChecks.push("mobile number");
+      }
+    }
+
+    if (panHash) {
+      const existingPan = await client.query(
+        `SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND pan_hash = $2 LIMIT 1`,
+        [tenantId, panHash],
+      );
+      if (existingPan.rowCount) duplicateChecks.push("PAN");
+    }
+
+    if (duplicateChecks.length > 0) {
+      throw new IdentityCreateError(
+        409,
+        "CUSTOMER_EXISTS",
+        `A customer with the same ${duplicateChecks.join(", ")} already exists in this bank.`,
+      );
     }
 
     const user = await client.query<{ user_id: string }>(
       `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status, mobile)
        VALUES ($1,'CUSTOMER',$2,$3,'ACTIVE',$4) RETURNING user_id`,
-      [tenantId, input.email.trim().toLowerCase(), input.fullName.trim(), input.mobile?.trim() || null],
+      [tenantId, normalizedEmail, input.fullName.trim(), normalizedMobile],
     );
     const userId = user.rows[0].user_id;
     await client.query(
       `INSERT INTO banking.credentials (tenant_id, user_id, password_hash) VALUES ($1,$2,$3)`,
       [tenantId, userId, passwordHash],
     );
+
+    const kycStatus = input.submitKycApproval === false ? "PENDING" : "SUBMITTED";
     const customer = await client.query<{
       customer_id: string;
       customer_no: string;
       status: string;
+      kyc_status: string;
+      signature_serial_no: string | null;
     }>(
       `INSERT INTO banking.customers
-         (tenant_id, customer_no, user_id, primary_branch_id, customer_type, full_name, status, is_synthetic, email, mobile)
-       VALUES ($1,$2,$3,$4,$5,$6,'KYC_PENDING',false,$7,$8)
-       RETURNING customer_id, customer_no, status`,
-      [tenantId, customerNo, userId, branch, input.customerType, input.fullName, input.email.trim().toLowerCase(), input.mobile?.trim() ?? ""],
+         (tenant_id, customer_no, user_id, primary_branch_id, customer_type, full_name,
+          status, kyc_status, is_synthetic, email, mobile,
+          dob, gender, nationality, category,
+          residential_address, permanent_address, city, district, state, pin_code,
+          occupation, annual_income_paise, pan_masked, pan_hash, risk_class,
+          signature_serial_no, nominee_name, nominee_relation, nominee_dob, nominee_address,
+          kyc_submitted_at, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,
+               'KYC_PENDING',$7,false,$8,$9,
+               $10::date,$11,$12,$13,
+               $14,$15,$16,$17,$18,$19,
+               $20,$21,$22,$23,$24,
+               $25,$26,$27,$28::date,$29,
+               CASE WHEN $7 = 'SUBMITTED' THEN now() ELSE NULL END, $30)
+       RETURNING customer_id, customer_no, status, kyc_status, signature_serial_no`,
+      [
+        tenantId,
+        customerNo,
+        userId,
+        branch,
+        input.customerType,
+        input.fullName.trim(),
+        kycStatus,
+        normalizedEmail,
+        normalizedMobile ?? "",
+        input.dob?.trim() || null,
+        input.gender?.trim() || null,
+        input.nationality?.trim() || "Indian",
+        input.category?.trim() || "General",
+        input.residentialAddress?.trim() || null,
+        input.permanentAddress?.trim() || input.residentialAddress?.trim() || null,
+        input.city?.trim() || null,
+        input.district?.trim() || null,
+        input.state?.trim() || null,
+        input.pinCode?.trim() || null,
+        input.occupation?.trim() || null,
+        annualIncomePaise,
+        panMasked,
+        panHash,
+        input.riskClass ?? "LOW",
+        signatureSerialNo,
+        input.nomineeName?.trim() || null,
+        input.nomineeRelation?.trim() || null,
+        input.nomineeDob?.trim() || null,
+        input.nomineeAddress?.trim() || null,
+        actorName,
+      ],
     );
+    const created = customer.rows[0];
+
     await client.query(
       `INSERT INTO banking.user_roles (tenant_id, user_id, role_id, branch_id) VALUES ($1,$2,$3,$4)`,
       [tenantId, userId, role.rows[0].role_id, branch],
     );
+
+    let approvalId: string | null = null;
+    if (kycStatus === "SUBMITTED") {
+      const apprRes = await client.query<{ id: string }>(
+        `INSERT INTO public.approval_requests
+           (tenant_id, branch_id, action_type, title, summary, entity_type, entity_id,
+            maker_user_id, maker_name, status, payload_json)
+         VALUES ($1,$2,'KYC_VERIFY',$3,$4,'CUSTOMER',$5,$6,$7,'PENDING',$8::jsonb)
+         RETURNING id`,
+        [
+          tenantId,
+          branch,
+          `KYC verification: ${input.fullName.trim()}`,
+          `New customer CIF ${created.customer_no} (${input.customerType}) · Signature ${signatureSerialNo}`,
+          created.customer_id,
+          session.userId ?? actorId,
+          actorName,
+          JSON.stringify({
+            customerId: created.customer_id,
+            customerNo: created.customer_no,
+            signatureSerialNo,
+            panMasked,
+            branchId: branch,
+          }),
+        ],
+      );
+      approvalId = apprRes.rows[0].id;
+    }
+
     await client.query(
       `INSERT INTO banking.audit_events
          (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
        VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_CREATED','CUSTOMER',$3,$4::jsonb)`,
-      [tenantId, actorId, customer.rows[0].customer_no, JSON.stringify({ customerType: input.customerType })],
+      [
+        tenantId,
+        actorId,
+        created.customer_no,
+        JSON.stringify({
+          customerId: created.customer_id,
+          customerType: input.customerType,
+          branchId: branch,
+          signatureSerialNo,
+          panMasked,
+          kycStatus,
+          approvalId,
+          actorName,
+        }),
+      ],
     );
 
     return {
       customer: {
-        customerId: customer.rows[0].customer_id,
-        customerNo: customer.rows[0].customer_no,
-        fullName: input.fullName,
-        email: input.email,
+        customerId: created.customer_id,
+        customerNo: created.customer_no,
+        signatureSerialNo: created.signature_serial_no ?? signatureSerialNo,
+        fullName: input.fullName.trim(),
+        email: normalizedEmail,
+        mobile: normalizedMobile,
+        panMasked,
         customerType: input.customerType,
-        status: customer.rows[0].status,
+        status: created.status,
+        kycStatus: created.kyc_status,
+        branchId: branch,
+        approvalId,
       },
     };
   });

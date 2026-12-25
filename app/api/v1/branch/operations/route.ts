@@ -3,8 +3,10 @@ import { z } from "zod";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
 import { auditActor, writeAuditEvent } from "@/lib/bank-admin/audit";
-import { badRequest, notFound, validationErrors } from "@/lib/http/problem";
+import { assertBranchAccess, BranchScopeError } from "@/lib/banking/branch-scope";
+import { badRequest, forbidden, notFound, validationErrors } from "@/lib/http/problem";
 import { serviceErrorResponse } from "@/lib/http/service-error";
+import { assertNotSelfApproval } from "@/lib/rbac/permissions";
 
 const opActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -186,18 +188,72 @@ export async function POST(request: NextRequest) {
     const actor = auditActor(auth.session);
     try {
       const updated = await withTenant(tenantId, async (client) => {
-        const res = await client.query<{ customer_id: string; status: string }>(
-          `UPDATE banking.customers SET status = $3 WHERE tenant_id = $1 AND customer_id = $2 RETURNING customer_id, status`,
-          [tenantId, payload.customerId, payload.status],
+        const existing = await client.query<{
+          customer_id: string;
+          primary_branch_id: string | null;
+        }>(
+          `SELECT customer_id, primary_branch_id FROM banking.customers WHERE tenant_id = $1 AND customer_id = $2 LIMIT 1`,
+          [tenantId, payload.customerId],
         );
-        if (!res.rows[0]) return null;
+        if (!existing.rows[0]) return { kind: "not_found" as const };
+        try {
+          await assertBranchAccess(client, auth.session, existing.rows[0].primary_branch_id);
+        } catch (err) {
+          if (err instanceof BranchScopeError) return { kind: "forbidden" as const, message: err.message };
+          throw err;
+        }
+
+        const pendingAppr = await client.query<{ id: string; maker_user_id: string }>(
+          `SELECT id, maker_user_id FROM public.approval_requests
+            WHERE tenant_id = $1 AND action_type = 'KYC_VERIFY' AND entity_id = $2 AND status = 'PENDING'
+            LIMIT 1`,
+          [tenantId, payload.customerId],
+        );
+        if (pendingAppr.rows[0]) {
+          try {
+            assertNotSelfApproval(auth.session.userId ?? "", pendingAppr.rows[0].maker_user_id, "KYC_VERIFY");
+          } catch {
+            return {
+              kind: "forbidden" as const,
+              message: "Maker-checker policy violation: you cannot approve your own KYC verification request.",
+            };
+          }
+        }
+
+        const kycStatus = payload.status === "ACTIVE" ? "VERIFIED" : "PENDING";
+        const res = await client.query<{ customer_id: string; status: string }>(
+          `UPDATE banking.customers
+              SET status = $3, kyc_status = $4,
+                  kyc_verified_at = CASE WHEN $4 = 'VERIFIED' THEN now() ELSE kyc_verified_at END,
+                  approved_by = CASE WHEN $4 = 'VERIFIED' THEN $5 ELSE approved_by END,
+                  updated_at = now()
+            WHERE tenant_id = $1 AND customer_id = $2
+            RETURNING customer_id, status`,
+          [tenantId, payload.customerId, payload.status, kycStatus, actor.actorName],
+        );
+        if (pendingAppr.rows[0] && payload.status === "ACTIVE") {
+          await client.query(
+            `UPDATE public.approval_requests
+                SET status = 'APPROVED', checker_user_id = $3, checker_name = $4, decided_at = now(), updated_at = now()
+              WHERE tenant_id = $1 AND id = $2`,
+            [tenantId, pendingAppr.rows[0].id, auth.session.userId ?? null, actor.actorName],
+          );
+          await client.query(
+            `UPDATE banking.customer_documents
+                SET verification_status = 'VERIFIED', verified_by = $3, verified_at = now()
+              WHERE tenant_id = $1 AND customer_id = $2 AND verification_status = 'PENDING'`,
+            [tenantId, payload.customerId, actor.actorName],
+          );
+        }
         await writeAuditEvent(client, tenantId, actor, "CUSTOMER.KYC_UPDATED", "CUSTOMER", payload.customerId, {
           status: payload.status,
+          kycStatus,
         });
-        return res.rows[0];
+        return { kind: "ok" as const, customer: res.rows[0] };
       });
-      if (!updated) return notFound("Customer not found.");
-      return NextResponse.json({ ok: true, customer: updated });
+      if (updated.kind === "not_found") return notFound("Customer not found.");
+      if (updated.kind === "forbidden") return forbidden(updated.message);
+      return NextResponse.json({ ok: true, customer: updated.customer });
     } catch (error) {
       return serviceErrorResponse(error, "Unable to update KYC status");
     }
@@ -209,6 +265,18 @@ export async function POST(request: NextRequest) {
   const actor = auditActor(auth.session);
   try {
     const updated = await withTenant(tenantId, async (client) => {
+      const existing = await client.query<{ id: string; branch_id: string | null }>(
+        `SELECT id, branch_id FROM public.disputes WHERE tenant_id = $1 AND id = $2 LIMIT 1`,
+        [tenantId, payload.disputeId],
+      );
+      if (!existing.rows[0]) return { kind: "not_found" as const };
+      try {
+        await assertBranchAccess(client, auth.session, existing.rows[0].branch_id);
+      } catch (err) {
+        if (err instanceof BranchScopeError) return { kind: "forbidden" as const, message: err.message };
+        throw err;
+      }
+
       const res = await client.query<{ id: string; status: string }>(
         `UPDATE public.disputes
             SET status = $3, resolution_note = $4
@@ -216,14 +284,14 @@ export async function POST(request: NextRequest) {
           RETURNING id, status`,
         [tenantId, payload.disputeId, payload.status, payload.resolutionNote],
       );
-      if (!res.rows[0]) return null;
       await writeAuditEvent(client, tenantId, actor, "DISPUTE.UPDATED", "DISPUTE", payload.disputeId, {
         status: payload.status,
       });
-      return res.rows[0];
+      return { kind: "ok" as const, dispute: res.rows[0] };
     });
-    if (!updated) return notFound("Dispute not found.");
-    return NextResponse.json({ ok: true, dispute: updated });
+    if (updated.kind === "not_found") return notFound("Dispute not found.");
+    if (updated.kind === "forbidden") return forbidden(updated.message);
+    return NextResponse.json({ ok: true, dispute: updated.dispute });
   } catch (error) {
     return serviceErrorResponse(error, "Unable to update dispute");
   }

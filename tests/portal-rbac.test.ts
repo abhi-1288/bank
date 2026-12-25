@@ -53,6 +53,11 @@ describe("Portal RBAC & Role Matrix (9 required roles + Auditor)", () => {
     expect(visibleHrefs(["BranchManager"], "BRANCH")).toEqual([
       "/branch",
       "/branch/customers",
+      "/branch/customers/new",
+      "/branch/accounts/open",
+      "/branch/kyc",
+      "/branch/service-requests",
+      "/branch/approvals",
       "/branch/cash",
       "/branch/operations",
     ]);
@@ -65,17 +70,27 @@ describe("Portal RBAC & Role Matrix (9 required roles + Auditor)", () => {
     expect(hasPermission(perms, "tenant.transaction.create")).toBe(true);
     expect(hasPermission(perms, "tenant.customer.create")).toBe(false);
     expect(hasPermission(perms, "tenant.customer.verify")).toBe(false);
-    expect(visibleHrefs(["Teller"], "BRANCH")).toContain("/branch/cash");
+    const hrefs = visibleHrefs(["Teller"], "BRANCH");
+    expect(hrefs).toContain("/branch/cash");
+    expect(hrefs).not.toContain("/branch/customers/new");
+    expect(hrefs).not.toContain("/branch/accounts/open");
+    expect(hrefs).not.toContain("/branch/kyc");
   });
 
-  it("allows Alex Morgan (CustomerServiceOfficer) into BRANCH with onboarding but no Teller & Cash nav", () => {
+  it("allows Alex Morgan (CustomerServiceOfficer) into BRANCH with onboarding but no Teller & Cash or KYC verify nav", () => {
     expect(canAccessPortal(["CustomerServiceOfficer"], "BRANCH")).toBe(true);
     const perms = permissionsForRoles(["CustomerServiceOfficer"]);
     expect(hasPermission(perms, "tenant.customer.create")).toBe(true);
     expect(hasPermission(perms, "tenant.account.create")).toBe(true);
+    expect(hasPermission(perms, "tenant.customer.verify")).toBe(false);
     expect(hasPermission(perms, "tenant.cash.manage")).toBe(false);
     const hrefs = visibleHrefs(["CustomerServiceOfficer"], "BRANCH");
     expect(hrefs).toContain("/branch/customers");
+    expect(hrefs).toContain("/branch/customers/new");
+    expect(hrefs).toContain("/branch/accounts/open");
+    expect(hrefs).toContain("/branch/service-requests");
+    expect(hrefs).toContain("/branch/approvals");
+    expect(hrefs).not.toContain("/branch/kyc");
     expect(hrefs).not.toContain("/branch/cash");
   });
 

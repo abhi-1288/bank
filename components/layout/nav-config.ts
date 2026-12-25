@@ -99,9 +99,14 @@ export const NAV_ITEMS: Record<Portal, NavItem[]> = {
   ],
   BRANCH: [
     { label: "Overview", labelKey: "overview", href: "/branch", icon: "dashboard" },
-    { label: "Customers", labelKey: "customers", href: "/branch/customers", icon: "users", permission: "tenant.customer.read" },
+    { label: "Customer directory", href: "/branch/customers", icon: "users", permission: "tenant.customer.read" },
+    { label: "Register customer", href: "/branch/customers/new", icon: "user", permission: "tenant.customer.create" },
+    { label: "Account opening", href: "/branch/accounts/open", icon: "wallet", permission: "tenant.account.create" },
+    { label: "KYC verification", href: "/branch/kyc", icon: "shield", permission: "tenant.customer.verify" },
+    { label: "Service requests", href: "/branch/service-requests", icon: "file", permission: "tenant.customer.read" },
+    { label: "Approval tracking", href: "/branch/approvals", icon: "checkSquare", permission: "portal.branch.access" },
     { label: "Teller & Cash", labelKey: "cash", href: "/branch/cash", icon: "banknote", permission: "tenant.cash.manage" },
-    { label: "Operations", labelKey: "operations", href: "/branch/operations", icon: "checkSquare" },
+    { label: "Operations", labelKey: "operations", href: "/branch/operations", icon: "briefcase", permission: "portal.branch.access" },
   ],
   CUSTOMER: [
     { label: "Overview", labelKey: "overview", href: "/customer", icon: "dashboard" },

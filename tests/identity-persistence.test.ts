@@ -20,14 +20,33 @@ describe("PostgreSQL customer identity creation", () => {
     clientQueryMock.mockReset();
     withTenantMock.mockReset();
     clientQueryMock.mockImplementation(async (sql: string) => {
+      if (sql.includes("FROM banking.employees")) {
+        return {
+          rows: [
+            {
+              branch_id: "branch-server-1",
+              branch_code: "BR001",
+              name: "Main Branch",
+              ifsc: "BANK0000001",
+              city: "Pune",
+              status: "ACTIVE",
+            },
+          ],
+          rowCount: 1,
+        };
+      }
       if (sql.includes("SELECT role_id FROM banking.roles")) return { rows: [{ role_id: "role-1" }], rowCount: 1 };
       if (sql.includes("SELECT 1 FROM banking.users")) return { rows: [], rowCount: 0 };
-      if (sql.includes("SELECT 1 FROM banking.branches")) return { rows: [{}], rowCount: 1 };
+      if (sql.includes("SELECT customer_id FROM banking.customers")) return { rows: [], rowCount: 0 };
+      if (sql.includes("FROM banking.branches")) return { rows: [{ branch_id: "branch-server-1" }], rowCount: 1 };
       if (sql.includes("INSERT INTO banking.users")) return { rows: [{ user_id: "user-1" }], rowCount: 1 };
       if (sql.includes("INSERT INTO banking.customers")) {
         return { rows: [{ customer_id: "customer-1", customer_no: "CUST-1", status: "KYC_PENDING" }], rowCount: 1 };
       }
-      return { rows: [], rowCount: 1 };
+      if (sql.includes("INSERT INTO public.approval_requests")) {
+        return { rows: [{ id: "approval-1" }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
     });
     withTenantMock.mockImplementation((_tenantId: string, operation: (client: unknown) => unknown) =>
       operation({ query: clientQueryMock }),
@@ -49,7 +68,7 @@ describe("PostgreSQL customer identity creation", () => {
         displayName: "Employee",
         email: "employee@example.invalid",
         portal: "BRANCH",
-        roleCodes: ["Teller"],
+        roleCodes: ["CustomerServiceOfficer"],
         expiresAt: new Date(),
       },
       {
@@ -65,7 +84,9 @@ describe("PostgreSQL customer identity creation", () => {
     const insert = clientQueryMock.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO banking.customers"));
     expect(insert).toBeDefined();
     expect(String(insert?.[0])).toContain("is_synthetic, email, mobile");
-    expect(String(insert?.[0])).toContain("'KYC_PENDING',false");
+    expect(String(insert?.[0])).toContain("'KYC_PENDING',$7,false");
+    expect(insert?.[1]).toContain("branch-server-1");
+    expect(insert?.[1]).not.toContain("branch-1");
     expect(insert?.[1]).toContain("customer@example.invalid");
     expect(insert?.[1]).toContain("9000000000");
     expect(result.customer).toMatchObject({ customerNo: "CUST-1", status: "KYC_PENDING" });

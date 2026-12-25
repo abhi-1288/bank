@@ -1,7 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Banknote, Building2, CheckSquare, RefreshCw, Users, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  Banknote,
+  Building2,
+  CheckSquare,
+  Headphones,
+  RefreshCw,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { usePortalData } from "@/components/banking/portal-data-hook";
 import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
 import { StatCard } from "@/components/ui/stat-card";
@@ -48,8 +59,53 @@ interface BranchOverviewPayload {
   generatedAt: string;
 }
 
-export function BranchOverview() {
+export function BranchOverview({ permissions = [] }: { permissions?: string[] }) {
   const { data, loading, refreshing, error, refresh } = usePortalData<BranchOverviewPayload>("/api/v1/branch/overview");
+
+  const quickActions = [
+    {
+      href: "/branch/customers/new",
+      title: "Register customer",
+      desc: "Multi-step CIF & KYC packet onboarding",
+      icon: UserPlus,
+      show: permissions.includes("tenant.customer.create"),
+    },
+    {
+      href: "/branch/accounts/open",
+      title: "Open account",
+      desc: "Savings, Current, Salary, FD, RD products",
+      icon: Wallet,
+      show: permissions.includes("tenant.account.create"),
+    },
+    {
+      href: "/branch/customers",
+      title: "Customer directory",
+      desc: "Search CIF & open Customer 360 profiles",
+      icon: Users,
+      show: permissions.includes("tenant.customer.read"),
+    },
+    {
+      href: "/branch/kyc",
+      title: "KYC verification",
+      desc: "Approve or reject pending KYC packets",
+      icon: ShieldCheck,
+      show: permissions.includes("tenant.customer.verify"),
+    },
+    {
+      href: "/branch/service-requests",
+      title: "Service requests",
+      desc: "Cheque books, nominee & address tickets",
+      icon: Headphones,
+      show: permissions.includes("tenant.customer.read"),
+    },
+    {
+      href: "/branch/approvals",
+      title: "Approval tracking",
+      desc: "Track maker-checker KYC & account status",
+      icon: CheckSquare,
+      show: true,
+    },
+  ].filter((a) => a.show);
 
   if (loading && !data) return <PortalLoadingSkeleton cards={4} rows={5} />;
   if (error || !data) {
@@ -93,15 +149,43 @@ export function BranchOverview() {
         <StatCard label="Pending tasks" value={data.stats.pendingApprovals + data.stats.openDisputes} hint={`${data.stats.pendingApprovals} approvals · ${data.stats.openDisputes} disputes`} icon={<CheckSquare className="size-5" />} tone={data.stats.pendingApprovals > 0 ? "warning" : "brand"} />
       </section>
 
+      {quickActions.length > 0 ? (
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {quickActions.map((qa) => {
+            const Icon = qa.icon;
+            return (
+              <Link
+                key={qa.href}
+                href={qa.href}
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/60 hover:bg-surface2/50"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
+                    <Icon className="size-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-ink group-hover:text-brand">{qa.title}</p>
+                    <p className="text-xs text-muted">{qa.desc}</p>
+                  </div>
+                </div>
+                <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" />
+              </Link>
+            );
+          })}
+        </section>
+      ) : null}
+
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader
             title="Teller cash drawers"
             subtitle="Open & closed drawers for this branch"
             action={
-              <Link href="/branch/cash" className="text-xs font-semibold text-brand hover:underline">
-                Teller console <ArrowRight className="inline size-3" />
-              </Link>
+              permissions.includes("tenant.cash.manage") ? (
+                <Link href="/branch/cash" className="text-xs font-semibold text-brand hover:underline">
+                  Teller console <ArrowRight className="inline size-3" />
+                </Link>
+              ) : null
             }
           />
           <CardBody>
