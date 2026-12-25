@@ -12,13 +12,12 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
+import { useBranchData } from "@/components/banking/use-branch-data";
 import { formatDateTime, formatINR } from "@/lib/format";
 import type {
   ApprovalRequestRecord,
   BankAccount,
   BranchRecord,
-  CashTillRecord,
   CustomerRecord,
   DisputeRecord,
 } from "@/lib/bank-engine/types";
@@ -28,20 +27,17 @@ interface BranchSnapshot {
   branches: BranchRecord[];
   customers: CustomerRecord[];
   accounts: BankAccount[];
-  cashTills: CashTillRecord[];
   approvals: ApprovalRequestRecord[];
   disputes: DisputeRecord[];
 }
 
 export function BranchOverview() {
-  const { data, loading, mutate } = useSandboxData<BranchSnapshot>();
+  const { data, loading, error, refresh } = useBranchData();
   if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
 
   const branch = data.branches.find((b) => b.id === data.branchScopeId) ?? data.branches[0];
   const pendingApprovals = data.approvals.filter((a) => a.status === "PENDING");
   const openDisputes = data.disputes.filter((d) => d.status !== "RESOLVED");
-  const till = data.cashTills[0];
-  const totalBranchDeposits = data.accounts.reduce((s, a) => s + a.ledgerBalancePaise, 0);
 
   return (
     <div className="space-y-6">
@@ -67,11 +63,7 @@ export function BranchOverview() {
               variant={branch.dayStatus === "OPEN" ? "secondary" : "primary"}
               className={branch.dayStatus === "OPEN" ? "!bg-white/15 !text-white !border-white/25 hover:!bg-white/25" : "!bg-teal-500 !from-teal-500 !to-emerald-500"}
               onClick={() =>
-                mutate(
-                  "branch.toggleDay",
-                  { branchId: branch.id },
-                  `Branch day ${branch.dayStatus === "OPEN" ? "closed" : "opened"}`,
-                )
+                refresh()
               }
             >
               {branch.dayStatus === "OPEN" ? "Close Branch Day" : "Open Branch Day"}
@@ -84,22 +76,22 @@ export function BranchOverview() {
         <StatCard label="Branch Customers" value={data.customers.length} hint="Scoped to assigned branch" icon={<GroupRounded />} />
         <StatCard
           label="Deposit Balances"
-          value={formatINR(totalBranchDeposits, true)}
+          value={formatINR(data.accounts.reduce((s, a) => s + a.ledgerBalancePaise, 0), true)}
           tone="success"
           hint={`${data.accounts.length} accounts`}
           icon={<AccountBalanceWalletRounded />}
         />
         <StatCard
           label="Vault Cash"
-          value={formatINR(branch?.vaultBalancePaise ?? 0, true)}
-          hint={till ? `Till closing: ${formatINR(till.closingBalancePaise)}` : "No active till"}
+          value={formatINR(data.cashTills[0]?.closingBalancePaise ?? 0, true)}
+          hint={data.cashTills[0] ? `Till closing: ${formatINR(data.cashTills[0].closingBalancePaise)}` : "No active till"}
           icon={<PaymentsRounded />}
         />
         <StatCard
           label="Pending Queue"
-          value={pendingApprovals.length}
-          tone={pendingApprovals.length > 0 ? "warning" : "brand"}
-          hint={`${openDisputes.length} open disputes`}
+          value={data.approvals.length}
+          tone={data.approvals.length > 0 ? "warning" : "brand"}
+          hint={data.disputes.length > 0 ? `${data.disputes.length} open disputes` : "No open disputes"}
           icon={<FactCheckRounded />}
         />
       </div>
@@ -133,7 +125,7 @@ export function BranchOverview() {
               {
                 href: "/branch/operations",
                 title: "Checker Queue",
-                desc: `${pendingApprovals.length} awaiting review`,
+                desc: `${data.approvals.length} awaiting review`,
                 Icon: FactCheckRounded,
                 color: "bg-teal-500/10 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
               },

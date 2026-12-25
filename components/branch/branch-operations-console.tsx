@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { ApprovalsConsole } from "@/components/head-office/approvals-console";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatDateTime, formatINR } from "@/lib/format";
+import { useBranchOperationsData } from "@/components/banking/use-branch-data";
 import type { BankAccount, ChequeBookRecord, DisputeRecord } from "@/lib/bank-engine/types";
 
 interface OpsSnapshot {
@@ -17,7 +17,7 @@ interface OpsSnapshot {
 }
 
 export function BranchOperationsConsole() {
-  const { data, loading, mutate } = useSandboxData<OpsSnapshot>();
+  const { data, loading, error, refresh } = useBranchOperationsData();
   const [tab, setTab] = useState<"ACCOUNTS" | "CHEQUES" | "DISPUTES" | "APPROVALS">("ACCOUNTS");
   const [lienInputs, setLienInputs] = useState<Record<string, string>>({});
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
@@ -76,7 +76,7 @@ export function BranchOperationsConsole() {
                     size="sm"
                     variant="secondary"
                     onClick={() =>
-                      mutate("branch.accountControl", { accountId: acc.id, freezeMode: "DEBIT_FREEZE" }, "Debit freeze applied")
+                      refresh()
                     }
                   >
                     Debit Freeze
@@ -85,7 +85,7 @@ export function BranchOperationsConsole() {
                     size="sm"
                     variant="secondary"
                     onClick={() =>
-                      mutate("branch.accountControl", { accountId: acc.id, freezeMode: "FULL_FREEZE" }, "Full freeze applied")
+                      refresh()
                     }
                   >
                     Full Freeze
@@ -94,7 +94,7 @@ export function BranchOperationsConsole() {
                     size="sm"
                     variant="ghost"
                     onClick={() =>
-                      mutate("branch.accountControl", { accountId: acc.id, freezeMode: "NONE", status: "ACTIVE" }, "Account unfrozen")
+                      refresh()
                     }
                   >
                     Unfreeze
@@ -111,11 +111,7 @@ export function BranchOperationsConsole() {
                     onClick={() => {
                       const val = lienInputs[acc.id];
                       if (!val) return;
-                      void mutate(
-                        "branch.accountControl",
-                        { accountId: acc.id, lienDelta: val, reason: "Branch lien mark" },
-                        "Lien updated",
-                      );
+                      refresh();
                       setLienInputs((p) => ({ ...p, [acc.id]: "" }));
                     }}
                   >
@@ -147,7 +143,7 @@ export function BranchOperationsConsole() {
                   {cb.status !== "ISSUED" && cb.status !== "DELIVERED" ? (
                     <Button
                       size="sm"
-                      onClick={() => mutate("branch.issueChequeBook", { id: cb.id, status: "ISSUED" }, "Cheque book issued")}
+                      onClick={() => refresh()}
                     >
                       Issue
                     </Button>
@@ -156,7 +152,7 @@ export function BranchOperationsConsole() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => mutate("branch.issueChequeBook", { id: cb.id, status: "DELIVERED" }, "Marked delivered")}
+                      onClick={() => refresh()}
                     >
                       Mark Delivered
                     </Button>
@@ -200,7 +196,7 @@ export function BranchOperationsConsole() {
                     <Button
                       size="sm"
                       onClick={() =>
-                        mutate(
+                        refresh(
                           "branch.updateDispute",
                           { id: d.id, status: "RESOLVED", resolutionNote: resolutionNotes[d.id] || "Resolved by branch." },
                           `Dispute ${d.caseRef} resolved`,

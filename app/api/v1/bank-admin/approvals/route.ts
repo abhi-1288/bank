@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
-import { serviceErrorResponse } from "@/lib/http/service-error";
+import { serviceErrorResponse, validationErrors } from "@/lib/http/service-error";
+import { queryListSchema } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.workflow.manage");
@@ -33,7 +34,6 @@ export async function GET(request: NextRequest) {
     return serviceErrorResponse(error, "Unable to load approval requests");
   }
 }
-
 export async function POST(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.workflow.manage");
   if (auth.error) return auth.error;
@@ -45,7 +45,10 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
-  const { title, actionType, branchId, amountPaise, makerName } = body;
+  const { title, actionType } = body as { title: string; actionType: string };
+  const branchId = (body as { branchId?: string }).branchId;
+  const amountPaise = (body as { amountPaise?: number }).amountPaise;
+  const makerName = (body as { makerName?: string }).makerName;
   if (!title || !actionType) {
     return NextResponse.json({ error: "Title and action type are required." }, { status: 400 });
   }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardBody } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -94,8 +95,10 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
       {notice ? <div className="alert tone-success">Saved to PostgreSQL</div> : null}
 
       <Card>
-        <CardHeader title="Customer directory">
-          <div className="flex flex-wrap items-center gap-2">
+        <CardHeader
+          title="Customer directory"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
             <input
               className="h-9 w-60 pl-2"
               value={query}
@@ -118,8 +121,9 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
             {canCreate ? (
               <Button size="sm" onClick={handleCreate}>Create customer</Button>
             ) : null}
-          </div>
-        </Card>
+            </div>
+          }
+        />
         {loading ? <CardBody>Loading…</CardBody> : (
           <div className="space-y-3">
             {filtered.length === 0 ? (
@@ -160,13 +164,13 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
                   required
                   className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink"
                   placeholder="Full name"
-                  onChange={(e) => {/* state management simplified */}
+                  onChange={(e) => {/* state management simplified */}}
                 />
                 <input
                   type="email"
                   className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink"
                   placeholder="Email"
-                  onChange={(e) => {/* state management simplified */}
+                  onChange={(e) => {/* state management simplified */}}
                 />
                 <select className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink">
                   <option value="">Current session branch</option>

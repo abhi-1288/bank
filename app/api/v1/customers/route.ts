@@ -63,27 +63,26 @@ export async function POST(request: NextRequest) {
     const customerNo = d.customerNo ?? `CUST-${new Date().getTime()}`;
     // Check for duplicate customer number
     const duplicate = await withTenant(tenantId, async (client) => {
-      const existing = await client.query(
+      const existing = await client.query<{ rowCount: number } | null>(
         `SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND customer_no = $2 LIMIT 1`,
         [tenantId, customerNo],
       );
-      return existing.rowCount > 0;
+      return (existing?.rowCount ?? 0) > 0;
     });
     if (duplicate) {
       return badRequest("Customer number already exists.");
     }
+    const { session } = auth;
     const user = await withTenant(tenantId, async (client) => {
-      const existingUser = await client.query(
+      const existingUser = await client.query<{ rowCount: number } | null>(
         `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND email = $2 LIMIT 1`,
         [tenantId, d.email],
       );
-      if (existingUser.rowCount > 0) {
+      if ((existingUser?.rowCount ?? 0) > 0) {
         return badRequest("A user already uses this email.");
       }
-      const hashed = await withTenant(tenantId, async (client) => {
-        const { hashPassword } = await import("@/lib/auth/password");
-        return hashPassword(d.password);
-      });
+      const { hashPassword } = await import("@/lib/auth/password");
+      const hashed = await hashPassword(d.password);
       const createdUser = await client.query(
         `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status, mobile)
          VALUES ($1,'CUSTOMER',$2,$3,'ACTIVE',$4) RETURNING user_id`,
@@ -105,7 +104,7 @@ export async function POST(request: NextRequest) {
       await client.query(
         `INSERT INTO banking.audit_events
          (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
-       VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_CREATED','CUSTOMER',$3,$4::jsonb)`,
+        VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_CREATED','CUSTOMER',$3,$4::jsonb)`,
         [tenantId, session.userId ?? "00000000-0000-0000-0000-000000000000", createdCustomer.rows[0].customer_id, JSON.stringify({ customerType: d.customerType })],
       );
       return NextResponse.json({ ok: true, customer: createdCustomer.rows[0] }, { status: 201 });

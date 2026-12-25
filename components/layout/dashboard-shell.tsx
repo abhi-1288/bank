@@ -76,6 +76,25 @@ const MUI_ICONS: Record<IconName, typeof DashboardRounded> = {
   briefcase: WorkRounded,
 };
 
+// **Design System Colors**
+const DESIGN_SYSTEM = {
+  primary: "#102A43",        // Navy - used for primary actions, headers
+  secondary: "#1769AA",      // Secondary blue - used for links, accents
+  accent: "#0D9488",         // Teal accent - used for success, highlights
+  background: "#F5F7FA",     // Page background
+  card: "#FFFFFF",           // Card/surface background
+  mainText: "#172B4D",       // Primary text
+  secondaryText: "#64748B",  // Secondary text/muted
+  success: "#059669",        // Green - success states
+  warning: "#D97706",        // Amber - warnings
+  danger: "#DC2626",         // Red - error states
+  surface: "#F9FAFB",        // Subtle surface
+  border: "#E5E7EB",         // Border color
+} as const;
+
+// MUI theme customization would be applied via next-themes or CSS variables
+// The design system colors are available as CSS vars or direct usage
+
 export interface ShellUser {
   displayName: string;
   email: string;
@@ -85,7 +104,7 @@ export interface ShellUser {
 }
 
 const EMPLOYEE_TIMEOUT_MS = 15 * 60 * 1000;
-const WARNING_BEFORE_MS = 60 * 1000;
+const WARNING_BEFORE_MS = 5 * 60 * 1000;
 
 export function DashboardShell({
   portal,
@@ -106,6 +125,11 @@ export function DashboardShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [profileMenu, setProfileMenu] = useState<string | null>(null);
+
+  const handleProfileMenuToggle = () => {
+    setProfileMenu(prev => prev === "profile" ? null : "profile");
+  };
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [timeoutWarning, setTimeoutWarning] = useState(false);
   const [idleRemainingSec, setIdleRemainingSec] = useState<number>(900);
@@ -122,7 +146,7 @@ export function DashboardShell({
     .split(" ")
     .slice(0, 2)
     .map((part) => part[0])
-    .join("")
+    .join(" ")
     .toUpperCase();
 
   async function logout() {
@@ -186,11 +210,7 @@ export function DashboardShell({
             )}
           >
             <Icon
-              sx={{
-                fontSize: 20,
-                color: active ? "#ffffff" : "inherit",
-                opacity: active ? 1 : 0.85,
-              }}
+              sx={{ fontSize: 20, color: active ? "#ffffff" : "inherit", opacity: active ? 1 : 0.85 }}
               aria-hidden
             />
             {!isCompact ? <span className="truncate">{renderLabel(item)}</span> : null}
@@ -200,19 +220,17 @@ export function DashboardShell({
           <Tooltip key={item.href} title={renderLabel(item)} placement="right" arrow>
             {linkEl}
           </Tooltip>
-        ) : (
-          linkEl
-        );
+        ) : (linkEl);
       })}
     </nav>
   );
 
   return (
-    <div className="bank-mesh-bg min-h-screen bg-background text-ink">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--main-text)]">
       {/* Desktop collapsible sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-surface/95 backdrop-blur transition-all duration-200 lg:flex",
+          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border bg-[var(--surface)] backdrop-blur transition-all duration-200 lg:flex",
           collapsed ? "w-[76px] px-2.5 py-5" : "w-[264px] px-4 py-5",
         )}
       >
@@ -222,9 +240,9 @@ export function DashboardShell({
             {!collapsed ? (
               <span className="min-w-0">
                 <span className="block truncate text-[15px] font-bold tracking-tight text-ink">
-                  {user.tenantCode ? user.tenantName : t.appName}
+                  {user.tenantCode ? user.tenantName : "BANK APP"}
                 </span>
-                <span className="block truncate text-[11px] font-medium text-accent">
+                <span className="block truncate text-[11px] font-medium text-accent dark:text-[var(--secondary)]">
                   {t.portals[portal]}
                 </span>
               </span>
@@ -250,7 +268,7 @@ export function DashboardShell({
             </Tooltip>
           </div>
         ) : (
-          <div className="mt-4 rounded-xl border border-line bg-surface2/70 p-3.5">
+          <div className="mt-4 rounded-xl border border-border bg-[var(--card)] p-3.5">
             <p className="truncate text-xs font-semibold text-ink">{user.tenantName}</p>
             <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
               <LockClockRounded sx={{ fontSize: 14, color: "var(--accent)" }} />
@@ -266,8 +284,8 @@ export function DashboardShell({
         )}
       </aside>
 
-      <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]")}>
-        <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur-md sm:px-6">
+      <div className="transition-all duration-200 lg:pl-[76px] lg:pl-[264px]">
+        <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-border bg-[var(--surface)] px-4 backdrop-blur-md sm:px-6">
           <IconButton
             className="lg:!hidden"
             onClick={() => setMobileOpen((v) => !v)}
@@ -296,7 +314,28 @@ export function DashboardShell({
             />
           ) : null}
 
-          <Tooltip title="Switch language (EN / हिंदी)">
+          <Tooltip title="User profile">
+            <IconButton
+              size="small"
+              onClick={handleProfileMenuToggle}
+              aria-label="User profile"
+              sx={{ border: "1px solid var(--line)", borderRadius: 2.5, p: 1 }}
+            >
+              <AccountCircleRounded sx={{ fontSize: 18 }} />
+              <span className="text-[10px] font-bold ml-1"> profile </span>
+            </IconButton>
+          </Tooltip>
+
+          <Menu
+            anchorEl={profileMenu}
+            open={profileMenu != null}
+            onClose={() => setProfileMenu(null)}
+          >
+            <MenuItem onClick={handleProfileMenuToggle}>Sign out</MenuItem>
+            <MenuItem onClick={handleProfileMenuToggle}>Cancel</MenuItem>
+          </Menu>
+
+        <Tooltip title="Switch language (EN / हिंदी)">
             <IconButton
               size="small"
               onClick={() => setLocale(locale === "en" ? "hi" : "en")}
@@ -308,74 +347,25 @@ export function DashboardShell({
             </IconButton>
           </Tooltip>
 
-          <Tooltip title={theme === "dark" ? "Light mode" : "Dark mode"}>
+          <Tooltip title="Light mode">
             <IconButton
               size="small"
               onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label="Switch to light mode"
               sx={{ border: "1px solid var(--line)", borderRadius: 2.5 }}
             >
               {theme === "dark" ? <LightModeRounded sx={{ fontSize: 18 }} /> : <DarkModeRounded sx={{ fontSize: 18 }} />}
             </IconButton>
           </Tooltip>
-
-          <button
-            type="button"
-            onClick={(e) => setMenuAnchor(e.currentTarget)}
-            className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface px-2.5 transition-colors hover:bg-surface2"
-          >
-            <Avatar
-              sx={{
-                width: 28,
-                height: 28,
-                fontSize: 11,
-                fontWeight: 700,
-                background: "linear-gradient(135deg, #0b2545 0%, #134e9b 65%, #0d9488 100%)",
-              }}
-            >
-              {initials}
-            </Avatar>
-            <span className="hidden max-w-[130px] truncate text-xs font-semibold text-ink sm:inline">
-              {user.displayName}
-            </span>
-            <ExpandMoreRounded sx={{ fontSize: 16, color: "var(--muted)" }} />
-          </button>
-
-          <Menu
-            anchorEl={menuAnchor}
-            open={Boolean(menuAnchor)}
-            onClose={() => setMenuAnchor(null)}
-            transformOrigin={{ horizontal: "right", vertical: "top" }}
-            anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
-            slotProps={{ paper: { sx: { width: 260, mt: 1, borderRadius: 3 } } }}
-          >
-            <div className="px-4 py-3">
-              <p className="truncate text-sm font-bold text-ink">{user.displayName}</p>
-              <p className="truncate text-xs text-muted">{user.email}</p>
-              <p className="mt-1.5 text-[11px] font-medium text-accent">
-                {user.tenantName}
-                {user.roleCodes.length ? ` · ${user.roleCodes[0]}` : ""}
-              </p>
-            </div>
-            <Divider />
-            <MenuItem component={Link} href="/api-docs" onClick={() => setMenuAnchor(null)} sx={{ gap: 1.5, fontSize: 13 }}>
-              <CodeRounded fontSize="small" />
-              {t.nav.apiDocs}
-            </MenuItem>
-            <MenuItem onClick={logout} sx={{ gap: 1.5, fontSize: 13, color: "error.main" }}>
-              <LogoutRounded fontSize="small" />
-              {t.actions.signOut}
-            </MenuItem>
-          </Menu>
         </header>
 
-        <div className="no-print border-b border-line bg-surface2/55 px-4 py-1.5 text-[11px] text-muted sm:px-6">
+        <div className="no-print border-b border-border bg-[var(--surface)] px-4 py-1.5 text-[11px] text-muted sm:px-6">
           {t.sandboxNotice}
         </div>
 
         {/* Mobile drawer */}
         {mobileOpen ? (
-          <div className="fixed inset-0 top-[68px] z-30 overflow-y-auto bg-surface px-4 py-5 lg:hidden">
+          <div className="fixed inset-0 top-[68px] z-30 overflow-y-auto bg-[var(--surface)] px-4 py-5 lg:hidden">
             {navList(items, false)}
             <div className="mt-5">{actions}</div>
           </div>
@@ -385,7 +375,7 @@ export function DashboardShell({
 
         {/* Mobile bottom navigation */}
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-line bg-surface/95 px-1 backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-border bg-[var(--surface)]/95 px-1 backdrop-blur lg:hidden"
           aria-label="Mobile navigation"
         >
           {items.slice(0, 4).map((item) => {
@@ -397,7 +387,7 @@ export function DashboardShell({
                 href={item.href}
                 className={cn(
                   "flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-semibold whitespace-nowrap transition-colors",
-                  active ? "text-brand" : "text-muted",
+                  active ? "text-primary" : "text-muted",
                 )}
               >
                 <Icon sx={{ fontSize: 20 }} aria-hidden />

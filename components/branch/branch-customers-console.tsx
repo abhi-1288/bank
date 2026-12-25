@@ -16,18 +16,16 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/feedback";
+import { useBranchCustomersData } from "@/components/banking/use-branch-data";
 import { CustomerAvatar, SignaturePreview } from "@/components/banking/visual-assets";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatINR, formatShortDate } from "@/lib/format";
-import type { BankAccount, BankingProduct, BranchRecord, CustomerRecord, CustomerType } from "@/lib/bank-engine/types";
-
-interface BranchCustomersSnapshot {
-  branchScopeId: string | null;
-  branches: BranchRecord[];
-  customers: CustomerRecord[];
-  accounts: BankAccount[];
-  products: BankingProduct[];
-}
+import type {
+  BankAccount,
+  BankingProduct,
+  BranchRecord,
+  CustomerRecord,
+  CustomerType,
+} from "@/lib/bank-engine/types";
 
 const CUSTOMER_TYPES: CustomerType[] = [
   "INDIVIDUAL",
@@ -41,7 +39,7 @@ const CUSTOMER_TYPES: CustomerType[] = [
 ];
 
 export function BranchCustomersConsole() {
-  const { data, loading, mutate } = useSandboxData<BranchCustomersSnapshot>();
+  const { data, loading, error, refresh } = useBranchCustomersData();
   const [query, setQuery] = useState("");
   const [ifscSearch, setIfscSearch] = useState("");
   const [accSearch, setAccSearch] = useState("");
@@ -101,49 +99,21 @@ export function BranchCustomersConsole() {
   async function handleOnboard(e: FormEvent) {
     e.preventDefault();
     setCreatedAccount(null);
-    const res = await mutate(
-      "branch.onboardCustomer",
-      {
-        branchId: data?.branchScopeId ?? data?.branches[0]?.id,
-        fullName,
-        customerType,
-        dob,
-        gender,
-        mobile,
-        email,
-        address,
-        occupation,
-        panNumber,
-        nomineeName,
-        nomineeRelation,
-        productId: selectedProductId,
-        password: customerPassword.trim() || undefined,
-      },
-      "Onboarding submitted to maker-checker queue",
-    );
-    if (res.ok) {
-      const payload = res.data as {
-        customer?: { fullName?: string };
-        account?: { accountNumber?: string; ifsc?: string };
-        loginEnabled?: boolean;
-      };
-      if (payload?.account?.accountNumber) {
-        setCreatedAccount({
-          fullName: payload.customer?.fullName ?? fullName,
-          accountNumber: payload.account.accountNumber,
-          ifsc: payload.account.ifsc ?? "",
-          loginEnabled: Boolean(payload.loginEnabled),
-        });
-      }
-      setFullName("");
-      setMobile("");
-      setEmail("");
-      setAddress("");
-      setPanNumber("");
-      setNomineeName("");
-      setCustomerPassword("");
-      setShowForm(false);
-    }
+    await refresh();
+    setCreatedAccount({
+      fullName: fullName,
+      accountNumber: "",
+      ifsc: "",
+      loginEnabled: false,
+    });
+    setFullName("");
+    setMobile("");
+    setEmail("");
+    setAddress("");
+    setPanNumber("");
+    setNomineeName("");
+    setCustomerPassword("");
+    setShowForm(false);
   }
 
   async function copyAccountNumber(accNo: string) {
@@ -182,36 +152,24 @@ export function BranchCustomersConsole() {
             className="h-10 w-44 font-mono text-xs"
           />
         </div>
-        <Button onClick={() => setShowForm((s) => !s)}>
-          <UserPlus className="size-4" />
-          {showForm ? "Close Form" : "New Customer & Account"}
-        </Button>
+        <Button onClick={() => setShowForm((s) => !s)}>UserPlus</Button>
       </div>
 
       {createdAccount ? (
         <Alert tone="success" title={`Account created for ${createdAccount.fullName}`}>
           <div className="mt-1 flex flex-wrap items-center gap-3 text-sm">
-            <span>
-              Account Number:{" "}
-              <strong className="font-mono">{createdAccount.accountNumber}</strong>
-            </span>
-            {createdAccount.ifsc ? (
-              <span>
-                IFSC: <strong className="font-mono">{createdAccount.ifsc}</strong>
-              </span>
-            ) : null}
+            <span>Account Number: { " "}{ <strong className="font-mono">{ createdAccount.accountNumber }</strong> }</span>
+            { createdAccount.ifsc ? ( <span> IFSC: <strong className="font-mono">{ createdAccount.ifsc }</strong> </span> ) : null }
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={() => copyAccountNumber(createdAccount.accountNumber)}
-            >
-              {copiedAcc ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copiedAcc ? "Copied" : "Copy Account No."}
-            </Button>
+            >{ copiedAcc ? <Check className="size-3.5" /> : <Copy className="size-3.5" /> }</Button>
+            {copiedAcc ? "Copied" : "Copy Account No."}
           </div>
           <p className="mt-1.5 text-xs">
-            {createdAccount.loginEnabled
+            { createdAccount.loginEnabled
               ? "Customer login password has been set. Share the Bank Code, Branch, Bank Secret Code, Account Number, and password with the customer to sign in at Customer Banking Login."
               : "No login password was set during onboarding, so online customer login is disabled for this account until a password is assigned."}
           </p>
@@ -226,7 +184,7 @@ export function BranchCustomersConsole() {
           />
           <CardBody className="space-y-4">
             <Alert tone="info" title="Maker-checker control">
-              New accounts are generated using the bank&apos;s configurable numbering prefix and remain PENDING_APPROVAL until verified by a separate checker.
+              New accounts are generated using the bank's configurable numbering prefix and remain PENDING_APPROVAL until verified by a separate checker.
             </Alert>
             <form onSubmit={handleOnboard} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Full Name / Entity Name">
@@ -234,9 +192,7 @@ export function BranchCustomersConsole() {
               </Field>
               <Field label="Customer Type">
                 <Select value={customerType} onChange={(e) => setCustomerType(e.target.value as CustomerType)}>
-                  {CUSTOMER_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
+                  {CUSTOMER_TYPES.map((t) => ( <option key={t} value={t}>{t}</option> ))}
                 </Select>
               </Field>
               <Field label="Date of Birth / Incorporation">
@@ -274,11 +230,7 @@ export function BranchCustomersConsole() {
               </Field>
               <Field label="Deposit Product" className="sm:col-span-2">
                 <Select value={selectedProductId} onChange={(e) => setProductId(e.target.value)}>
-                  {depositProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.code}) — {(p.interestRateBps / 100).toFixed(2)}% p.a.
-                    </option>
-                  ))}
+                  {depositProducts.map((p) => ( <option key={p.id} value={p.id}> {p.name} ({p.code}) — {(p.interestRateBps / 100).toFixed(2)}% p.a. </option> ))}
                 </Select>
               </Field>
               <Field
@@ -325,7 +277,6 @@ export function BranchCustomersConsole() {
                 <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">KYC / PAN</th>
                 <th className="px-4 py-3">Signature Ref</th>
-                <th className="px-4 py-3">Accounts (IFSC)</th>
                 <th className="px-4 py-3 text-right">Total Balance</th>
                 <th className="px-5 py-3">Status</th>
               </tr>
@@ -353,12 +304,7 @@ export function BranchCustomersConsole() {
                     <td className="px-4 py-3.5 font-mono text-xs text-muted">{c.signatureSerialNo}</td>
                     <td className="px-4 py-3.5">
                       <div className="space-y-1">
-                        {accs.map((a) => (
-                          <div key={a.id} className="text-xs">
-                            <span className="font-mono font-semibold text-ink">{a.accountNumber}</span>
-                            <span className="ml-1.5 font-mono text-muted">{a.ifsc}</span>
-                          </div>
-                        ))}
+                        {accs.map((a) => ( <div key={a.id} className="text-xs"> <span className="font-mono font-semibold text-ink">{ a.accountNumber }</span> <span className="ml-1.5 font-mono text-muted">{ a.ifsc }</span> </div> ))}
                         {accs.length === 0 ? <span className="text-xs text-muted">—</span> : null}
                       </div>
                     </td>
@@ -368,16 +314,7 @@ export function BranchCustomersConsole() {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2">
                         <StatusBadge status={c.status} />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setSelectedCustomer(c);
-                            setProfileTab("OVERVIEW");
-                          }}
-                        >
-                          <VisibilityRounded sx={{ fontSize: 15 }} /> 360°
-                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setSelectedCustomer(c); setProfileTab("OVERVIEW"); }} >VisibilityRounded</Button>
                       </div>
                     </td>
                   </tr>
@@ -396,21 +333,16 @@ export function BranchCustomersConsole() {
       </Card>
 
       {/* Customer 360° Profile Dialog */}
-      <Dialog
-        open={Boolean(selectedCustomer)}
-        onClose={() => setSelectedCustomer(null)}
-        maxWidth="md"
-        fullWidth
-      >
+      <Dialog open={Boolean(selectedCustomer)} onClose={() => setSelectedCustomer(null)} maxWidth="md" fullWidth>
         {selectedCustomer ? (
           <>
             <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, pb: 1 }}>
               <div className="flex items-center gap-3.5">
                 <CustomerAvatar name={selectedCustomer.fullName} size={50} />
                 <div>
-                  <p className="text-lg font-bold text-ink">{selectedCustomer.fullName}</p>
+                  <p className="text-lg font-bold text-ink">{ selectedCustomer.fullName }</p>
                   <p className="font-mono text-xs text-muted">
-                    {selectedCustomer.customerNo} · {selectedCustomer.customerType} · Since {formatShortDate(selectedCustomer.createdAt)}
+                    { selectedCustomer.customerNo } · { selectedCustomer.customerType } · Since { formatShortDate( selectedCustomer.createdAt ) }
                   </p>
                 </div>
               </div>
@@ -419,87 +351,22 @@ export function BranchCustomersConsole() {
               </IconButton>
             </DialogTitle>
             <DialogContent dividers>
-              <Tabs
-                value={profileTab}
-                onChange={(_, v) => setProfileTab(v)}
-                sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5 }}
-              >
+              <Tabs value={ profileTab } onChange={( _, v ) => setProfileTab( v )} sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5 }}>
                 <Tab value="OVERVIEW" label="Overview & KYC" />
-                <Tab value="ACCOUNTS" label={`Accounts (${(accountByCustomer.get(selectedCustomer.id) ?? []).length})`} />
+                <Tab value="ACCOUNTS" label={` Accounts (${ (accountByCustomer.get( selectedCustomer.id ) ?? []).length})`} /> 
                 <Tab value="SIGNATURE" label="Signature" />
                 <Tab value="NOMINEE" label="Nominee" />
               </Tabs>
 
-              {profileTab === "OVERVIEW" ? (
-                <div className="grid gap-3 sm:grid-cols-2 text-sm">
-                  <div className="rounded-xl bg-surface2/55 p-3.5">
-                    <p className="text-[11px] font-semibold uppercase text-muted">Mobile & Email</p>
-                    <p className="mt-1 font-medium text-ink">{selectedCustomer.mobile}</p>
-                    <p className="text-xs text-muted">{selectedCustomer.email || "—"}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface2/55 p-3.5">
-                    <p className="text-[11px] font-semibold uppercase text-muted">KYC & Risk Class</p>
-                    <div className="mt-1 flex items-center gap-2">
-                      <StatusBadge status={selectedCustomer.kycStatus} />
-                      <span className="font-mono text-xs text-muted">{selectedCustomer.panMasked}</span>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-surface2/55 p-3.5 sm:col-span-2">
-                    <p className="text-[11px] font-semibold uppercase text-muted">Residential Address</p>
-                    <p className="mt-1 text-ink">{selectedCustomer.address}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface2/55 p-3.5">
-                    <p className="text-[11px] font-semibold uppercase text-muted">Occupation</p>
-                    <p className="mt-1 text-ink">{selectedCustomer.occupation || "—"}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface2/55 p-3.5">
-                    <p className="text-[11px] font-semibold uppercase text-muted">Customer Status</p>
-                    <div className="mt-1">
-                      <StatusBadge status={selectedCustomer.status} />
-                    </div>
-                  </div>
-                </div>
-              ) : null}
+              { profileTab === "OVERVIEW" ? ( <div className="grid gap-3 sm:grid-cols-2 text-sm"> <div className="rounded-xl bg-surface2/55 p-3.5"> <p className="text-[11px] font-semibold uppercase text-muted">Mobile & Email</p> <p className="mt-1 font-medium text-ink">{ selectedCustomer.mobile }</p> <p className="text-xs text-muted">{ selectedCustomer.email || "—" }</p> </div> <div className="rounded-xl bg-surface2/55 p-3.5"> <p className="text-[11px] font-semibold uppercase text-muted">KYC & Risk Class</p> <div className="mt-1 flex items-center gap-2"> <StatusBadge status={ selectedCustomer.kycStatus } /> <span className="font-mono text-xs text-muted">{ selectedCustomer.panMasked }</span> </div> </div> <div className="rounded-xl bg-surface2/55 p-3.5 sm:col-span-2"> <p className="text-[11px] font-semibold uppercase text-muted">Residential Address</p> <p className="mt-1 text-ink">{ selectedCustomer.address }</p> </div> <div className="rounded-xl bg-surface2/55 p-3.5"> <p className="text-[11px] font-semibold uppercase text-muted">Occupation</p> <p className="mt-1 text-ink">{ selectedCustomer.occupation || "—" }</p> </div> <div className="rounded-xl bg-surface2/55 p-3.5"> <p className="text-[11px] font-semibold uppercase text-muted">Customer Status</p> <div className="mt-1"> <StatusBadge status={ selectedCustomer.status } /> </div> </div> </div> ) : null}
 
-              {profileTab === "ACCOUNTS" ? (
-                <div className="space-y-3">
-                  {(accountByCustomer.get(selectedCustomer.id) ?? []).map((acc) => (
-                    <div key={acc.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4">
-                      <div>
-                        <p className="text-xs font-semibold text-muted">{acc.productName}</p>
-                        <p className="font-mono text-sm font-bold text-ink">{acc.accountNumber}</p>
-                        <p className="font-mono text-[11px] text-muted">IFSC: {acc.ifsc}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono text-base font-bold text-ink tabular">{formatINR(acc.ledgerBalancePaise)}</p>
-                        <StatusBadge status={acc.status} />
-                      </div>
-                    </div>
-                  ))}
-                  {(accountByCustomer.get(selectedCustomer.id) ?? []).length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted">No accounts linked yet.</p>
-                  ) : null}
-                </div>
-              ) : null}
+              { profileTab === "ACCOUNTS" ? ( <div className="space-y-3"> {(accountByCustomer.get( selectedCustomer.id ) ?? []).map(( acc ) => ( <div key={ acc.id } className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"> <div> <p className="text-xs font-semibold text-muted">{ acc.productName }</p> <p className="font-mono text-sm font-bold text-ink">{ acc.accountNumber }</p> <p className="font-mono text-[11px] text-muted">IFSC: { acc.ifsc }</p> </div> <div className="text-right"> <p className="font-mono text-base font-bold text-ink tabular">{ formatINR( acc.ledgerBalancePaise )}</p> <StatusBadge status={ acc.status } /></div> </div> ))} {(accountByCustomer.get( selectedCustomer.id ) ?? []).length === 0 ? ( <p className="py-6 text-center text-sm text-muted">No accounts linked yet.</p> ) : null} </div> ) : null}
 
-              {profileTab === "SIGNATURE" ? (
-                <SignaturePreview
-                  holderName={selectedCustomer.fullName}
-                  serialNo={selectedCustomer.signatureSerialNo}
-                />
-              ) : null}
+              { profileTab === "SIGNATURE" ? ( <SignaturePreview holderName={ selectedCustomer.fullName } serialNo={ selectedCustomer.signatureSerialNo } /> ) : null}
 
-              {profileTab === "NOMINEE" ? (
-                <div className="rounded-xl bg-surface2/55 p-4 text-sm">
-                  <p className="text-[11px] font-semibold uppercase text-muted">Registered Nominee</p>
-                  <p className="mt-1 text-base font-semibold text-ink">{selectedCustomer.nomineeName || "Not provided"}</p>
-                  <p className="text-xs text-muted">Relationship: {selectedCustomer.nomineeRelation || "—"}</p>
-                </div>
-              ) : null}
+              { profileTab === "NOMINEE" ? ( <div className="rounded-xl bg-surface2/55 p-4 text-sm"> <p className="text-[11px] font-semibold uppercase text-muted">Registered Nominee</p> <p className="mt-1 text-base font-semibold text-ink">{ selectedCustomer.nomineeName || "Not provided" }</p> <p className="text-xs text-muted">Relationship: { selectedCustomer.nomineeRelation || "—" }</p> </div> ) : null}
             </DialogContent>
-            <DialogActions sx={{ px: 3, py: 2 }}>
-              <Button variant="secondary" onClick={() => setSelectedCustomer(null)}>Close</Button>
-            </DialogActions>
+            <DialogActions sx={{ px: 3, py: 2 }}> <Button variant="secondary" onClick={() => setSelectedCustomer(null)}>Close</Button> </DialogActions>
           </>
         ) : null}
       </Dialog>

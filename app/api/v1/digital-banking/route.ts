@@ -3,6 +3,22 @@ import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
 import { serviceErrorResponse } from "@/lib/http/service-error";
 
+interface DigitalBankingDashboard {
+  totalAccounts: number;
+  activeAccounts: number;
+  frozenAccounts: number;
+  totalBalancePaise: number;
+  recentAccounts: RecentAccount[];
+}
+
+interface RecentAccount {
+  accountNumber: string;
+  status: string;
+  balancePaise: number;
+  customerName: string;
+  openedAt: string;
+}
+
 export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.digital-banking.read");
   if (auth.error) return auth.error;
@@ -18,7 +34,7 @@ export async function GET(request: NextRequest) {
              count(*) FILTER (WHERE status = 'ACTIVE') AS active_accounts,
              count(*) FILTER (WHERE status = 'FROZEN') AS frozen_accounts,
              sum(ledger_balance_paise) AS total_balance_paise
-           FROM public.bank_accounts WHERE tenant_id = $1`,
+            FROM public.bank_accounts WHERE tenant_id = $1`,
           [tenantId],
         ),
         client.query(
@@ -36,11 +52,11 @@ export async function GET(request: NextRequest) {
         activeAccounts: balances.rows[0].active_accounts,
         frozenAccounts: balances.rows[0].frozen_accounts,
         totalBalancePaise: Number(balances.rows[0].total_balance_paise || 0),
-        recentAccounts: res.map((r) => ({
+        recentAccounts: recent.rows.map((r: { account_number: string; status: string; ledger_balance_paise: number; opened_at: Date; full_name: string }) => ({
           accountNumber: r.account_number,
           status: r.status,
           balancePaise: r.ledger_balance_paise,
-          customerName: r.customer_name,
+          customerName: r.full_name,
           openedAt: r.opened_at.toISOString(),
         })),
       };
