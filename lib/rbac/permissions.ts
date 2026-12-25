@@ -256,6 +256,18 @@ export const ROLE_TEMPLATES: Record<string, RoleTemplate> = {
       "tenant.card.issue",
     ],
   },
+  LoanOfficer: {
+    name: "Loan Officer",
+    scope: "BRANCH",
+    defaultDataScope: "OWN_BRANCH",
+    permissions: [
+      "portal.branch.access",
+      "tenant.customer.read",
+      "tenant.loan.create",
+      "tenant.loan.verify",
+      "reports.view",
+    ],
+  },
   RetailCustomer: {
     name: "Retail Customer",
     scope: "CUSTOMER",

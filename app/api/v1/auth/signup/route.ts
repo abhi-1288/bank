@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { normalizeAuthIdentifier } from "@/lib/auth/identifier";
 import { applySessionCookie } from "@/lib/auth/session";
 import { SignupError, signupPlatformAdmin } from "@/lib/auth/signup";
 import { isDbUnavailableError } from "@/lib/db/pool";
@@ -12,14 +13,14 @@ export async function POST(request: NextRequest) {
   const parsed = signupSchema.safeParse(body);
   if (!parsed.success) return badRequest("Signup details are invalid.", validationErrors(parsed.error.issues));
 
-  const identifier = (parsed.data.email ?? parsed.data.identifier ?? "").trim().toLowerCase();
-  if (!identifier.includes("@")) {
-    return badRequest("PostgreSQL signup requires an email address.");
+  const normalized = normalizeAuthIdentifier(parsed.data.email ?? parsed.data.identifier ?? "");
+  if (!normalized) {
+    return badRequest("Enter a valid email address or 10–15 digit mobile number.");
   }
 
   try {
     const result = await signupPlatformAdmin({
-      email: identifier,
+      email: normalized.value,
       password: parsed.data.password,
       displayName: parsed.data.displayName,
       ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),

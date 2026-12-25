@@ -1,129 +1,134 @@
 "use client";
 
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Building2, RefreshCw, Search } from "lucide-react";
+import { usePortalData } from "@/components/banking/portal-data-hook";
+import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
-import { formatINR } from "@/lib/format";
-import type { BankTenant, BranchRecord } from "@/lib/bank-engine/types";
+
+interface BranchRow {
+  id?: string;
+  branch_id?: string;
+  branchCode?: string;
+  branch_code?: string;
+  name: string;
+  ifsc: string;
+  city?: string | null;
+  state?: string | null;
+  contactPhone?: string | null;
+  managerName?: string | null;
+  status: string;
+}
 
 export function BranchesConsole() {
-  const { data, loading, mutate } = useSandboxData<{ tenant: BankTenant; branches: BranchRecord[] }>();
-  const [showForm, setShowForm] = useState(false);
-  const [search, setSearch] = useState("");
-  const [branchCode, setBranchCode] = useState("");
-  const [prefix, setPrefix] = useState("");
-  const [ifsc, setIfsc] = useState("");
-  const [micr, setMicr] = useState("");
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
-  const [city, setCity] = useState("");
-  const [district, setDistrict] = useState("");
-  const [state, setState] = useState("Maharashtra");
-  const [pinCode, setPinCode] = useState("");
-  const [managerName, setManagerName] = useState("");
-  const [contactPhone, setContactPhone] = useState("");
+  const { data, loading, refreshing, error, refresh } = usePortalData<{ items: BranchRow[] }>(
+    "/api/v1/bank-admin/branches?limit=100",
+  );
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
-  if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
-
-  const filtered = data.branches.filter(
-    (b) =>
-      search === "" ||
-      b.name.toLowerCase().includes(search.toLowerCase()) ||
-      b.ifsc.toLowerCase().includes(search.toLowerCase()) ||
-      b.city.toLowerCase().includes(search.toLowerCase()),
+  const branches = useMemo(
+    () =>
+      (data?.items ?? []).map((b) => ({
+        id: b.id ?? b.branch_id ?? b.ifsc,
+        branchCode: b.branchCode ?? b.branch_code ?? "—",
+        name: b.name,
+        ifsc: b.ifsc,
+        city: b.city ?? "—",
+        state: b.state ?? "",
+        contactPhone: b.contactPhone ?? "—",
+        managerName: b.managerName ?? "Unassigned",
+        status: b.status,
+      })),
+    [data],
   );
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await mutate(
-      "ho.createBranch",
-      { branchCode, prefix, ifsc, micr, name, address, city, district, state, pinCode, managerName, contactPhone },
-      `Branch ${ifsc.toUpperCase()} created`,
-    );
-    if (res.ok) {
-      setShowForm(false);
-      setBranchCode("");
-      setPrefix("");
-      setIfsc("");
-      setName("");
-    }
-  }
+  const filtered = useMemo(
+    () =>
+      branches.filter((b) => {
+        if (statusFilter && b.status !== statusFilter) return false;
+        if (!query) return true;
+        return `${b.branchCode} ${b.name} ${b.ifsc} ${b.city}`.toLowerCase().includes(query.toLowerCase());
+      }),
+    [branches, query, statusFilter],
+  );
+
+  if (loading && !data) return <PortalLoadingSkeleton cards={0} rows={6} />;
+  if (error) return <PortalErrorState error={error} onRetry={() => void refresh()} />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search IFSC, branch or city…" className="h-9 w-64" />
-        <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-          <Plus className="size-4" aria-hidden /> Add branch
-        </Button>
-      </div>
-
-      {showForm ? (
-        <Card>
-          <CardHeader
-            title="Create branch with Indian IFSC"
-            subtitle={`Format: ${data.tenant.ifscPrefix}0XXXXXX (11 characters, 5th char must be 0)`}
-          />
-          <CardBody>
-            <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Branch code" htmlFor="bc"><Input id="bc" value={branchCode} onChange={(e) => setBranchCode(e.target.value.toUpperCase())} placeholder="B205" required /></Field>
-              <Field label="Account prefix (3 digits)" htmlFor="bp"><Input id="bp" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="205" maxLength={3} required /></Field>
-              <Field label="IFSC code" htmlFor="bi"><Input id="bi" value={ifsc} onChange={(e) => setIfsc(e.target.value.toUpperCase())} placeholder={`${data.tenant.ifscPrefix}0000205`} maxLength={11} required /></Field>
-              <Field label="MICR code" htmlFor="bm"><Input id="bm" value={micr} onChange={(e) => setMicr(e.target.value)} placeholder="400999205" /></Field>
-              <Field label="Branch name" htmlFor="bn"><Input id="bn" value={name} onChange={(e) => setName(e.target.value)} placeholder="Thane West Branch" required /></Field>
-              <Field label="Address" htmlFor="ba"><Input id="ba" value={address} onChange={(e) => setAddress(e.target.value)} required /></Field>
-              <Field label="City" htmlFor="bci"><Input id="bci" value={city} onChange={(e) => setCity(e.target.value)} required /></Field>
-              <Field label="District" htmlFor="bd"><Input id="bd" value={district} onChange={(e) => setDistrict(e.target.value)} required /></Field>
-              <Field label="State" htmlFor="bs"><Input id="bs" value={state} onChange={(e) => setState(e.target.value)} required /></Field>
-              <Field label="PIN code" htmlFor="bpin"><Input id="bpin" value={pinCode} onChange={(e) => setPinCode(e.target.value)} maxLength={6} required /></Field>
-              <Field label="Branch manager" htmlFor="bmg"><Input id="bmg" value={managerName} onChange={(e) => setManagerName(e.target.value)} required /></Field>
-              <Field label="Contact phone" htmlFor="bph"><Input id="bph" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} required /></Field>
-              <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
-                <Button type="submit" size="sm">Create branch</Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setShowForm(false)}>Cancel</Button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
-
-      <Card>
-        <CardHeader title="Branch & IFSC directory" subtitle="Home-branch servicing and vault balances" />
-        <div className="scroll-thin overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs text-muted">
-                <th className="px-5 py-3 font-medium">Code</th>
-                <th className="px-5 py-3 font-medium">IFSC</th>
-                <th className="px-5 py-3 font-medium">Branch Name</th>
-                <th className="px-5 py-3 font-medium">Location</th>
-                <th className="px-5 py-3 font-medium">Manager</th>
-                <th className="px-5 py-3 font-medium text-right">Vault Cash</th>
-                <th className="px-5 py-3 font-medium">Day</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((b) => (
-                <tr key={b.id} className="border-b border-line/70 last:border-0 hover:bg-surface2/40">
-                  <td className="px-5 py-3 font-mono text-xs font-semibold text-ink">{b.branchCode}</td>
-                  <td className="px-5 py-3 font-mono text-xs text-brand">{b.ifsc}</td>
-                  <td className="px-5 py-3 text-ink">{b.name}</td>
-                  <td className="px-5 py-3 text-xs text-muted">{b.city}, {b.state}</td>
-                  <td className="px-5 py-3 text-xs text-ink">{b.managerName}</td>
-                  <td className="px-5 py-3 text-right tabular text-xs text-ink">{formatINR(b.vaultBalancePaise)}</td>
-                  <td className="px-5 py-3"><StatusBadge status={b.dayStatus} /></td>
-                  <td className="px-5 py-3"><StatusBadge status={b.status} /></td>
+    <Card>
+      <CardHeader
+        title="Branch directory & IFSC"
+        subtitle="Live PostgreSQL branch registry across the bank"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Branch, IFSC, city…"
+                className="h-9 w-52 rounded-lg border border-line bg-surface pl-8 pr-3 text-xs text-ink outline-none focus:border-brand"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink outline-none focus:border-brand"
+            >
+              <option value="">All statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DRAFT">Draft</option>
+              <option value="SUSPENDED">Suspended</option>
+              <option value="CLOSED">Closed</option>
+            </select>
+            <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+        }
+      />
+      <CardBody>
+        {filtered.length === 0 ? (
+          <PortalEmptyState title="No branches found" description="No branches match your current search or filter." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <th className="px-3 py-2.5">Code</th>
+                  <th className="px-3 py-2.5">Branch Name</th>
+                  <th className="px-3 py-2.5">IFSC</th>
+                  <th className="px-3 py-2.5">Location</th>
+                  <th className="px-3 py-2.5">Manager</th>
+                  <th className="px-3 py-2.5">Contact</th>
+                  <th className="px-3 py-2.5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </div>
+              </thead>
+              <tbody className="divide-y divide-line/60">
+                {filtered.map((b) => (
+                  <tr key={b.id} className="hover:bg-surface2/60">
+                    <td className="px-3 py-3 font-mono font-semibold text-ink">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Building2 className="size-3.5 text-brand" /> {b.branchCode}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 font-medium text-ink">{b.name}</td>
+                    <td className="px-3 py-3 font-mono text-ink">{b.ifsc}</td>
+                    <td className="px-3 py-3 text-muted">{b.city}{b.state ? `, ${b.state}` : ""}</td>
+                    <td className="px-3 py-3 text-muted">{b.managerName}</td>
+                    <td className="px-3 py-3 text-muted">{b.contactPhone}</td>
+                    <td className="px-3 py-3"><StatusBadge status={b.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardBody>
+    </Card>
   );
 }

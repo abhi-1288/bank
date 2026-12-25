@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { normalizeAuthIdentifier } from "@/lib/auth/identifier";
 import { authenticate, LoginError } from "@/lib/auth/login";
 import { applySessionCookie } from "@/lib/auth/session";
 import { isDbUnavailableError, queryOne } from "@/lib/db/pool";
@@ -19,14 +20,14 @@ export async function POST(request: NextRequest) {
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) return badRequest("Login details are invalid.", validationErrors(parsed.error.issues));
 
-  const identifier = (parsed.data.identifier ?? parsed.data.email ?? "").trim();
-  if (!identifier.includes("@")) {
-    return badRequest("PostgreSQL sign-in requires an email address.");
+  const normalized = normalizeAuthIdentifier(parsed.data.identifier ?? parsed.data.email ?? "");
+  if (!normalized) {
+    return badRequest("Enter a valid email address or 10–15 digit mobile number.");
   }
 
   try {
     const result = await authenticate({
-      email: identifier.toLowerCase(),
+      email: normalized.value,
       password: parsed.data.password,
       portal: parsed.data.portal,
       tenantCode: parsed.data.tenantCode,

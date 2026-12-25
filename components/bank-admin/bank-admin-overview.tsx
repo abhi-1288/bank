@@ -39,9 +39,9 @@ const QUICK_ACTIONS = [
   { label: "Create branch", href: "/bank-admin/branches?action=create", permission: "tenant.branch.create", icon: Building2 },
   { label: "Create employee", href: "/bank-admin/employees?action=create", permission: "tenant.employee.create", icon: Users },
   { label: "Configure banking product", href: "/bank-admin/products", permission: "tenant.product.manage", icon: Wallet },
-  { label: "Configure approval rules", href: "/bank-admin/approval-rules", permission: "tenant.workflow.manage", icon: BadgeCheck },
+  { label: "Configure approval rules", href: "/bank-admin/approvals", permission: "tenant.workflow.manage", icon: BadgeCheck },
   { label: "View customers", href: "/bank-admin/customers", permission: "tenant.customer.read", icon: CreditCard },
-  { label: "View reports", href: "/bank-admin/reports", permission: "reports.view", icon: Activity },
+  { label: "View audit log", href: "/bank-admin/audit", permission: "audit.read", icon: Activity },
 ];
 
 export function BankAdminOverview({ permissions = [] }: { permissions?: string[] }) {

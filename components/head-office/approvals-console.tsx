@@ -1,116 +1,135 @@
 "use client";
 
-import { useState } from "react";
-import { Card, CardHeader } from "@/components/ui/card";
+import { useMemo, useState } from "react";
+import { Check, RefreshCw, X } from "lucide-react";
+import { usePortalData } from "@/components/banking/portal-data-hook";
+import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
-import { useSandboxData } from "@/components/banking/portal-data-hook";
 import { formatDateTime, formatINR } from "@/lib/format";
-import type { ApprovalRequestRecord } from "@/lib/bank-engine/types";
+
+interface ApprovalItem {
+  id: string;
+  actionType: string;
+  title: string;
+  summary: string | null;
+  amountPaise: number | null;
+  entityType: string;
+  entityId: string;
+  makerName: string;
+  status: string;
+  checkerName: string | null;
+  comment: string | null;
+  slaHours: number;
+  createdAt: string;
+}
 
 export function ApprovalsConsole() {
-  const { data, loading, mutate } = useSandboxData<{ approvals: ApprovalRequestRecord[] }>();
-  const [filter, setFilter] = useState<"ALL" | "PENDING" | "APPROVED" | "REJECTED">("PENDING");
+  const { data, loading, refreshing, error, refresh, mutate } = usePortalData<{ items: ApprovalItem[] }>(
+    "/api/v1/head-office/approvals",
+  );
+  const [statusFilter, setStatusFilter] = useState("PENDING");
   const [comments, setComments] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
+  const filtered = useMemo(() => {
+    const items = data?.items ?? [];
+    if (!statusFilter) return items;
+    return items.filter((item) => item.status === statusFilter);
+  }, [data, statusFilter]);
 
-  const items = data.approvals.filter((a) => filter === "ALL" || a.status === filter);
+  const decide = async (approvalId: string, decision: "APPROVED" | "REJECTED") => {
+    setBusyId(approvalId);
+    await mutate(
+      "/api/v1/head-office/approvals",
+      {
+        method: "POST",
+        body: { approvalId, decision, comment: comments[approvalId]?.trim() || undefined },
+      },
+      decision === "APPROVED" ? "Request approved" : "Request rejected",
+    );
+    setBusyId(null);
+  };
+
+  if (loading && !data) return <PortalLoadingSkeleton cards={0} rows={6} />;
+  if (error) return <PortalErrorState error={error} onRetry={() => void refresh()} />;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-lg bg-surface2 p-1">
-          {(["PENDING", "APPROVED", "REJECTED", "ALL"] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                filter === tab ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"
-              }`}
+    <Card>
+      <CardHeader
+        title="Maker-checker approvals"
+        subtitle="Server-enforced separation of duties: makers cannot approve their own requests"
+        action={
+          <div className="flex items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink outline-none focus:border-brand"
             >
-              {tab}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted">
-          Maker cannot approve their own restricted request (enforced server-side).
-        </p>
-      </div>
-
-      <Card>
-        <CardHeader title="Maker-checker approval queue" subtitle="Immutable approval decisions and SLA tracking" />
-        <div className="divide-y divide-line">
-          {items.map((req) => (
-            <div key={req.id} className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span className="font-mono font-semibold text-brand">{req.actionType}</span>
-                  <span aria-hidden>·</span>
-                  <span>Maker: {req.makerName}</span>
-                  <span aria-hidden>·</span>
-                  <span>SLA {req.slaHours}h</span>
-                  <span aria-hidden>·</span>
-                  <StatusBadge status={req.status} />
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="">All requests</option>
+            </select>
+            <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+              <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+        }
+      />
+      <CardBody>
+        {filtered.length === 0 ? (
+          <PortalEmptyState
+            title="No approval items"
+            description={statusFilter === "PENDING" ? "The maker-checker queue is completely clear." : "No requests match this status filter."}
+          />
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((item) => (
+              <div key={item.id} className="rounded-xl border border-line bg-surface2/30 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-ink">{item.title}</p>
+                      <StatusBadge status={item.status} />
+                    </div>
+                    <p className="text-xs text-muted">
+                      {item.actionType} · {item.entityType}:{item.entityId} · Maker: <span className="font-medium text-ink">{item.makerName}</span> · SLA {item.slaHours}h
+                    </p>
+                    <p className="text-[11px] text-muted">Submitted {formatDateTime(item.createdAt)}</p>
+                  </div>
+                  {item.amountPaise !== null ? (
+                    <span className="tabular text-sm font-bold text-ink">{formatINR(item.amountPaise)}</span>
+                  ) : null}
                 </div>
-                <p className="text-sm font-semibold text-ink">{req.title}</p>
-                <p className="text-xs text-muted">{req.summary}</p>
-                {req.amountPaise ? (
-                  <p className="tabular font-mono text-xs font-semibold text-ink">
-                    Amount: {formatINR(req.amountPaise)}
+
+                {item.status === "PENDING" ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3">
+                    <input
+                      value={comments[item.id] ?? ""}
+                      onChange={(e) => setComments((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      placeholder="Reviewer note (optional)…"
+                      className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-surface px-3 text-xs text-ink outline-none focus:border-brand"
+                    />
+                    <Button size="sm" disabled={busyId === item.id} onClick={() => void decide(item.id, "APPROVED")}>
+                      <Check className="size-3.5" /> Approve
+                    </Button>
+                    <Button size="sm" variant="danger" disabled={busyId === item.id} onClick={() => void decide(item.id, "REJECTED")}>
+                      <X className="size-3.5" /> Reject
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="mt-2 border-t border-line/60 pt-2 text-xs text-muted">
+                    Decided by <span className="font-medium text-ink">{item.checkerName ?? "Reviewer"}</span>
+                    {item.comment ? ` · “${item.comment}”` : ""}
                   </p>
-                ) : null}
-                {req.checkerName ? (
-                  <p className="text-xs text-muted">
-                    Decided by {req.checkerName} on {formatDateTime(req.decidedAt)} — {req.comment}
-                  </p>
-                ) : null}
+                )}
               </div>
-
-              {req.status === "PENDING" ? (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Input
-                    value={comments[req.id] ?? ""}
-                    onChange={(e) => setComments((c) => ({ ...c, [req.id]: e.target.value }))}
-                    placeholder="Reviewer comment…"
-                    className="h-9 w-full sm:w-52"
-                  />
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      mutate(
-                        "approval.decide",
-                        { approvalId: req.id, decision: "APPROVED", comment: comments[req.id] ?? "" },
-                        `Approved: ${req.title}`,
-                      )
-                    }
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    onClick={() =>
-                      mutate(
-                        "approval.decide",
-                        { approvalId: req.id, decision: "REJECTED", comment: comments[req.id] ?? "Rejected on review" },
-                        `Rejected: ${req.title}`,
-                      )
-                    }
-                  >
-                    Reject
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
-          {items.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted">No approval requests match this filter.</p>
-          ) : null}
-        </div>
-      </Card>
-    </div>
+            ))}
+          </div>
+        )}
+      </CardBody>
+    </Card>
   );
 }

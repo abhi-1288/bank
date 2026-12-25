@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
     agentFeedback: true,
+    reactDebugChannel: false,
   },
   cacheComponents: true,
   partialPrefetching: true,

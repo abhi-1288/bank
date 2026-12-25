@@ -3,12 +3,36 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, LockKeyhole, Mail, Phone, UserRound, XCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
-import { Alert } from "@/components/ui/feedback";
-import { cn } from "@/lib/utils";
-import { passwordPolicyResult, isStrongPassword, passwordPolicyProgress } from "@/lib/auth/password-policy";
+import Alert from "@mui/material/Alert";
+import AlertTitle from "@mui/material/AlertTitle";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import InputAdornment from "@mui/material/InputAdornment";
+import LinearProgress from "@mui/material/LinearProgress";
+import Stack from "@mui/material/Stack";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
+import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import EmailRounded from "@mui/icons-material/EmailRounded";
+import LockRounded from "@mui/icons-material/LockRounded";
+import PersonRounded from "@mui/icons-material/PersonRounded";
+import PhoneRounded from "@mui/icons-material/PhoneRounded";
+import RadioButtonUncheckedRounded from "@mui/icons-material/RadioButtonUncheckedRounded";
+import VisibilityOffRounded from "@mui/icons-material/VisibilityOffRounded";
+import VisibilityRounded from "@mui/icons-material/VisibilityRounded";
+import {
+  evaluatePasswordPolicy,
+  getClientPasswordMinLength,
+  isStrongPasswordClient,
+  passwordPolicyProgressClient,
+} from "@/lib/auth/password-rules";
 import { describeApiError } from "@/lib/http/client-error";
 
 export function SignupForm() {
@@ -19,16 +43,23 @@ export function SignupForm() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const passwordRules = passwordPolicyResult(password);
+  const minLength = getClientPasswordMinLength();
+  const passwordRules = evaluatePasswordPolicy(password, minLength);
   const requirements = [
-    { label: "At least 10 characters", met: passwordRules[0].met },
-    { label: "One lowercase letter", met: passwordRules[2].met },
-    { label: "One uppercase letter", met: passwordRules[3].met },
-    { label: "One number", met: passwordRules[4].met },
-    { label: "One symbol", met: passwordRules[5].met },
+    { label: `${minLength}+ chars`, met: passwordRules[0].met },
+    { label: "Max 200 chars", met: passwordRules[1].met },
+    { label: "Lowercase", met: passwordRules[2].met },
+    { label: "Uppercase", met: passwordRules[3].met },
+    { label: "Number", met: passwordRules[4].met },
+    { label: "Symbol", met: passwordRules[5].met },
   ];
+  const metCount = requirements.filter((requirement) => requirement.met).length;
+  const progress = passwordPolicyProgressClient(password, minLength);
+  const strong = isStrongPasswordClient(password, minLength);
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -40,7 +71,7 @@ export function SignupForm() {
       return;
     }
 
-    if (!isStrongPassword(password)) {
+    if (!isStrongPasswordClient(password, minLength)) {
       setError("Password does not meet requirements. Please see the criteria below.");
       return;
     }
@@ -71,178 +102,266 @@ export function SignupForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
-      {error ? (
-        <Alert tone="danger" title="Sign up failed">
-          <span className="block whitespace-pre-wrap break-words font-mono text-xs">{error}</span>
-        </Alert>
-      ) : null}
+    <Box component="form" onSubmit={submit} noValidate={false}>
+      <Stack spacing={2.5}>
+        {error ? (
+          <Alert severity="error" variant="outlined" sx={{ borderRadius: 2.5 }}>
+            <AlertTitle sx={{ fontWeight: 700, fontSize: 13 }}>Sign up failed</AlertTitle>
+            <Typography component="span" sx={{ display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "var(--font-jetbrains-mono)", fontSize: 12 }}>
+              {error}
+            </Typography>
+          </Alert>
+        ) : null}
 
-      <Field label="Owner full name" htmlFor="displayName">
-        <div className="relative">
-          <UserRound className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-          <Input
-            id="displayName"
-            type="text"
-            className="pl-10"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            placeholder="e.g. Rajesh Kumar"
-            autoComplete="name"
-            minLength={2}
-            maxLength={120}
-            required
-          />
-        </div>
-      </Field>
+        <TextField
+          fullWidth
+          required
+          id="displayName"
+          label="Owner full name"
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
+          placeholder="e.g. Rajesh Kumar"
+          autoComplete="name"
+          slotProps={{
+            htmlInput: { minLength: 2, maxLength: 120 },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <PersonRounded fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
 
-      <div className="space-y-2">
-        <div className="flex items-center gap-1 rounded-lg bg-surface2 p-1 w-fit">
-          <button
-            type="button"
-            onClick={() => {
-              setContactMode("email");
-              setIdentifier("");
-            }}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-              contactMode === "email" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
-            )}
-          >
-            Use Email
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setContactMode("mobile");
-              setIdentifier("");
-            }}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-              contactMode === "mobile" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
-            )}
-          >
-            Use Mobile
-          </button>
-        </div>
-
-        <Field
-          label={contactMode === "email" ? "Email address" : "Mobile number"}
-          htmlFor="identifier"
-          hint={
-            contactMode === "email"
-              ? "You can sign in with this email after creating your bank."
-              : "Enter a 10-digit mobile number (with optional +91 country code)."
-          }
-        >
-          <div className="relative">
-            {contactMode === "email" ? (
-              <Mail className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-            ) : (
-              <Phone className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-            )}
-            <Input
-              id="identifier"
-              type={contactMode === "email" ? "email" : "tel"}
-              className="pl-10"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-              placeholder={contactMode === "email" ? "owner@yourbank.com" : "+91 9876543210"}
-              autoComplete={contactMode === "email" ? "email" : "tel"}
-              maxLength={254}
-              required
-            />
-          </div>
-        </Field>
-      </div>
-
-      <div className="border-t border-line pt-4" aria-live="polite">
-        <div className="mb-2 flex items-center justify-between">
-          <h4 className="text-sm font-semibold text-ink">Password requirements</h4>
-          <span className="text-xs font-semibold text-muted">
-            {requirements.filter((requirement) => requirement.met).length} of {requirements.length} met
-          </span>
-        </div>
-        <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={passwordPolicyProgress(password)} aria-valuemin={0} aria-valuemax={100}>
-          <div
-            className={cn("h-full rounded-full transition-all", isStrongPassword(password) ? "bg-emerald-500" : "bg-brand")}
-            style={{ width: `${passwordPolicyProgress(password)}%` }}
-          />
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {requirements.map((requirement) => (
-            <div
-              key={requirement.label}
-              className={cn(
-                "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
-                requirement.met
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-red-200 bg-red-50 text-red-700",
-              )}
+        <Stack spacing={1.5}>
+          <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
+            <Tabs
+              value={contactMode}
+              onChange={(_, value: "email" | "mobile") => {
+                setContactMode(value);
+                setIdentifier("");
+                setError(null);
+              }}
+              aria-label="Contact method"
+              variant="fullWidth"
+              sx={{
+                minHeight: 40,
+                "& .MuiTab-root": {
+                  minHeight: 40,
+                  py: 0.75,
+                  textTransform: "none",
+                  fontWeight: 700,
+                  fontSize: 13,
+                },
+              }}
             >
-              {requirement.met ? <CheckCircle2 className="size-4 shrink-0" aria-hidden /> : <XCircle className="size-4 shrink-0" aria-hidden />}
-              <span>{requirement.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+              <Tab
+                value="email"
+                label="Use Email"
+                icon={<EmailRounded sx={{ fontSize: 16 }} />}
+                iconPosition="start"
+              />
+              <Tab
+                value="mobile"
+                label="Use Mobile"
+                icon={<PhoneRounded sx={{ fontSize: 16 }} />}
+                iconPosition="start"
+              />
+            </Tabs>
+          </Box>
 
-      <Field label="Password" htmlFor="password">
-        <div className="relative">
-          <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-          <Input
+          <TextField
+            key={contactMode}
+            fullWidth
+            required
+            id="identifier"
+            type={contactMode === "email" ? "email" : "tel"}
+            label={contactMode === "email" ? "Email address" : "Mobile number"}
+            value={identifier}
+            onChange={(event) => setIdentifier(event.target.value)}
+            placeholder={contactMode === "email" ? "owner@yourbank.com" : "+91 9876543210"}
+            autoComplete={contactMode === "email" ? "email" : "tel"}
+            helperText={
+              contactMode === "email"
+                ? "You can sign in with this email after creating your bank."
+                : "Enter a 10–15 digit mobile number (optional +91 country code)."
+            }
+            slotProps={{
+              htmlInput: {
+                maxLength: 254,
+                inputMode: contactMode === "email" ? "email" : "tel",
+              },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    {contactMode === "email" ? (
+                      <EmailRounded fontSize="small" color="action" />
+                    ) : (
+                      <PhoneRounded fontSize="small" color="action" />
+                    )}
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+        </Stack>
+
+        <Divider />
+
+        <Stack spacing={2}>
+          <TextField
+            fullWidth
+            required
             id="password"
-            type="password"
-            className="pl-10"
+            label="Password"
+            type={showPassword ? "text" : "password"}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete="new-password"
-            minLength={8}
-            maxLength={200}
-            required
+            slotProps={{
+              htmlInput: { minLength: 8, maxLength: 200 },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <LockRounded fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <VisibilityOffRounded fontSize="small" /> : <VisibilityRounded fontSize="small" />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
-        </div>
-      </Field>
 
-      <Field
-        label="Confirm password"
-        htmlFor="confirmPassword"
-        hint={passwordsMismatch ? "Passwords do not match." : undefined}
-      >
-        <div className="relative">
-          <LockKeyhole className="pointer-events-none absolute left-3.5 top-3.5 size-4 text-muted" aria-hidden />
-          <Input
+          <Box
+            aria-live="polite"
+            sx={{
+              p: 2,
+              borderRadius: 2.5,
+              border: "1px solid",
+              borderColor: "divider",
+              bgcolor: "action.hover",
+            }}
+          >
+            <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1 }}>
+              <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: "0.02em" }}>
+                Password strength
+              </Typography>
+              <Typography variant="caption" sx={{ fontWeight: 700, color: strong ? "success.main" : "text.secondary" }}>
+                {metCount} / {requirements.length} met
+              </Typography>
+            </Stack>
+            <LinearProgress
+              variant="determinate"
+              value={progress}
+              color={strong ? "success" : "primary"}
+              sx={{ height: 6, borderRadius: 99, mb: 1.5 }}
+            />
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))" },
+                gap: 0.75,
+              }}
+            >
+              {requirements.map((requirement) => (
+                <Chip
+                  key={requirement.label}
+                  size="small"
+                  label={requirement.label}
+                  color={requirement.met ? "success" : "default"}
+                  variant={requirement.met ? "filled" : "outlined"}
+                  icon={
+                    requirement.met ? (
+                      <CheckCircleRounded sx={{ fontSize: 14 }} />
+                    ) : (
+                      <RadioButtonUncheckedRounded sx={{ fontSize: 14 }} />
+                    )
+                  }
+                  sx={{
+                    width: "100%",
+                    justifyContent: "flex-start",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    px: 0.25,
+                  }}
+                />
+              ))}
+            </Box>
+          </Box>
+
+          <TextField
+            fullWidth
+            required
             id="confirmPassword"
-            type="password"
-            className={cn("pl-10", passwordsMismatch && "border-red-400 focus:border-red-500 focus:ring-red-500")}
+            label="Confirm password"
+            type={showConfirm ? "text" : "password"}
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             autoComplete="new-password"
-            minLength={8}
-            maxLength={200}
-            aria-invalid={passwordsMismatch}
-            aria-describedby={passwordsMismatch ? "confirm-password-error" : undefined}
-            required
+            error={passwordsMismatch}
+            helperText={passwordsMismatch ? "Passwords do not match." : undefined}
+            slotProps={{
+              htmlInput: { minLength: 8, maxLength: 200 },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <LockRounded fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      onClick={() => setShowConfirm((s) => !s)}
+                      aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                    >
+                      {showConfirm ? <VisibilityOffRounded fontSize="small" /> : <VisibilityRounded fontSize="small" />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
-          {passwordsMismatch ? (
-            <p id="confirm-password-error" className="mt-1.5 text-xs font-medium text-red-600" role="alert">
-              Passwords do not match.
-            </p>
-          ) : null}
-        </div>
-      </Field>
+        </Stack>
 
-      <Button type="submit" size="lg" className="w-full" disabled={loading}>
-        {loading ? "Creating account…" : "Continue to Bank Setup"}
-        {!loading ? <ArrowRight className="size-4" aria-hidden /> : null}
-      </Button>
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          fullWidth
+          disabled={loading}
+          endIcon={loading ? <CircularProgress size={16} color="inherit" /> : <ArrowForwardRounded />}
+          sx={{
+            py: 1.5,
+            fontSize: 14,
+            fontWeight: 700,
+            borderRadius: 2.5,
+            background: "linear-gradient(135deg, #102A43 0%, #1769AA 100%)",
+            "&:hover": { filter: "brightness(1.06)" },
+          }}
+        >
+          {loading ? "Creating account…" : "Continue to Bank Setup"}
+        </Button>
 
-      <div className="border-t border-line pt-4 text-center text-sm text-muted">
-        Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-brand hover:underline">
-          Sign in
-        </Link>
-      </div>
-    </form>
+        <Divider />
+
+        <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>
+          Already have an account?{" "}
+          <Link href="/login" style={{ color: "#1769AA", fontWeight: 700, textDecoration: "none" }}>
+            Sign in
+          </Link>
+        </Typography>
+      </Stack>
+    </Box>
   );
 }

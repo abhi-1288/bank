@@ -12,8 +12,17 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   UserPlus,
 } from "lucide-react";
+import MuiAlert from "@mui/material/Alert";
+import MuiButton from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import CircularProgress from "@mui/material/CircularProgress";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -151,6 +160,9 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
   const [promoteDesignation, setPromoteDesignation] = useState("");
   const [promoteRoleCode, setPromoteRoleCode] = useState("");
   const [promoteReason, setPromoteReason] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -351,6 +363,29 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
     }
   }
 
+  async function confirmDeleteEmployee() {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      const res = await apiFetch<{ deleted: { employeeNo: string; fullName: string | null; revokedSessions: number } }>(
+        `/api/v1/bank-admin/employees/${deleteTarget.id}`,
+        { method: "DELETE" },
+      );
+      const targetName = res.deleted.fullName ?? deleteTarget.fullName;
+      setNotice(
+        `Deleted employee account ${targetName} (${res.deleted.employeeNo}) and revoked ${res.deleted.revokedSessions} session(s).`,
+      );
+      setDeleteTarget(null);
+      if (details?.employee.id === deleteTarget.id) setDetails(null);
+      await load();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Unable to delete employee account.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const columns: Column<Employee>[] = [
     {
       key: "employee",
@@ -394,6 +429,19 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
           ) : null}
           {canUpdate && e.activeSessions > 0 ? (
             <Button size="sm" variant="ghost" onClick={() => void revokeSessions(e)}><KeyRound className="size-3.5" /> Revoke sessions</Button>
+          ) : null}
+          {canUpdate ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteTarget(e);
+              }}
+            >
+              <Trash2 className="size-3.5" /> Delete
+            </Button>
           ) : null}
         </div>
       ),
@@ -689,6 +737,53 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
           </div>
         </Modal>
       ) : null}
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>
+          Delete employee account?
+        </DialogTitle>
+        <DialogContent>
+          {deleteError ? (
+            <MuiAlert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
+              {deleteError}
+            </MuiAlert>
+          ) : null}
+          <DialogContentText sx={{ fontSize: 14, lineHeight: 1.6 }}>
+            This will permanently remove <strong>{deleteTarget?.fullName}</strong> (
+            <span className="font-mono">{deleteTarget?.employeeNo}</span>, {deleteTarget?.email}) from this bank,
+            revoke all active sessions, and record an audit event.
+          </DialogContentText>
+          <DialogContentText sx={{ fontSize: 12, mt: 1.5, color: "text.secondary" }}>
+            If this user also holds a customer record, their customer login will remain intact and only the employee profile and roles will be removed.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <MuiButton
+            onClick={() => setDeleteTarget(null)}
+            disabled={deleting}
+            variant="outlined"
+            color="inherit"
+          >
+            Cancel
+          </MuiButton>
+          <MuiButton
+            onClick={() => void confirmDeleteEmployee()}
+            disabled={deleting}
+            variant="contained"
+            color="error"
+            startIcon={deleting ? <CircularProgress size={16} color="inherit" /> : undefined}
+          >
+            {deleting ? "Deleting…" : "Delete employee"}
+          </MuiButton>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }

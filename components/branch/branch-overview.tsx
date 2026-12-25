@@ -1,17 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import AccountBalanceWalletRounded from "@mui/icons-material/AccountBalanceWalletRounded";
-import FactCheckRounded from "@mui/icons-material/FactCheckRounded";
-import GroupRounded from "@mui/icons-material/GroupRounded";
-import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
-import PersonAddRounded from "@mui/icons-material/PersonAddRounded";
-import SecurityRounded from "@mui/icons-material/SecurityRounded";
-import ArrowForwardRounded from "@mui/icons-material/ArrowForwardRounded";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { ArrowRight, Banknote, Building2, CheckSquare, RefreshCw, Users, Wallet } from "lucide-react";
+import { usePortalData } from "@/components/banking/portal-data-hook";
+import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/components/ui/portal-data-state";
 import { StatCard } from "@/components/ui/stat-card";
-import { Button } from "@/components/ui/button";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
+<<<<<<< HEAD
 import { useBranchData } from "@/components/banking/use-branch-data";
 import { formatDateTime, formatINR } from "@/lib/format";
 import type {
@@ -94,10 +90,97 @@ export function BranchOverview() {
           hint={data.disputes.length > 0 ? `${data.disputes.length} open disputes` : "No open disputes"}
           icon={<FactCheckRounded />}
         />
+=======
+import { Button } from "@/components/ui/button";
+import { formatDateTime, formatINR } from "@/lib/format";
+
+interface BranchOverviewPayload {
+  branch: {
+    id: string;
+    code: string;
+    name: string;
+    ifsc: string;
+    city: string;
+    status: string;
+  } | null;
+  employeeNo: string | null;
+  stats: {
+    branchCustomers: number;
+    pendingKyc: number;
+    branchAccounts: number;
+    branchDepositsPaise: number;
+    pendingApprovals: number;
+    openDisputes: number;
+  };
+  tills: Array<{
+    id: string;
+    tellerName: string;
+    openingBalancePaise: number;
+    receiptsPaise: number;
+    paymentsPaise: number;
+    closingBalancePaise: number;
+    status: string;
+  }>;
+  recentJournals: Array<{
+    id: string;
+    reference: string;
+    channel: string;
+    narration: string;
+    status: string;
+    postedAt: string;
+  }>;
+  generatedAt: string;
+}
+
+export function BranchOverview() {
+  const { data, loading, refreshing, error, refresh } = usePortalData<BranchOverviewPayload>("/api/v1/branch/overview");
+
+  if (loading && !data) return <PortalLoadingSkeleton cards={4} rows={5} />;
+  if (error || !data) {
+    return (
+      <PortalErrorState
+        error={error ?? { message: "No response received.", status: 500, code: "EMPTY_RESPONSE", kind: "error" }}
+        onRetry={() => void refresh()}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-brand/10 text-brand">
+            <Building2 className="size-5" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-ink">
+              {data.branch ? `${data.branch.name} (${data.branch.code})` : "No branch assigned"}
+            </p>
+            <p className="font-mono text-[11px] text-muted">
+              {data.branch ? `IFSC ${data.branch.ifsc} · ${data.branch.city}` : "Contact Bank Admin to map your employee record"}
+              {data.employeeNo ? ` · ID ${data.employeeNo}` : ""}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {data.branch ? <StatusBadge status={data.branch.status} /> : null}
+          <Button size="sm" variant="secondary" onClick={() => void refresh()} disabled={refreshing}>
+            <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+        </div>
+>>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Branch customers" value={data.stats.branchCustomers} hint={`${data.stats.pendingKyc} pending KYC`} icon={<Users className="size-5" />} />
+        <StatCard label="Active accounts" value={data.stats.branchAccounts} hint="Scoped to your branch" icon={<Wallet className="size-5" />} tone="success" />
+        <StatCard label="Branch deposits" value={formatINR(data.stats.branchDepositsPaise, true)} icon={<Banknote className="size-5" />} tone="success" />
+        <StatCard label="Pending tasks" value={data.stats.pendingApprovals + data.stats.openDisputes} hint={`${data.stats.pendingApprovals} approvals · ${data.stats.openDisputes} disputes`} icon={<CheckSquare className="size-5" />} tone={data.stats.pendingApprovals > 0 ? "warning" : "brand"} />
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-2">
         <Card>
+<<<<<<< HEAD
           <CardHeader title="Quick branch desk actions" subtitle="Every financial entry posts to the double-entry ledger" />
           <CardBody className="grid gap-3 sm:grid-cols-2">
             {[
@@ -145,29 +228,71 @@ export function BranchOverview() {
                   </p>
                   <p className="mt-0.5 text-xs text-muted">{desc}</p>
                 </div>
+=======
+          <CardHeader
+            title="Teller cash drawers"
+            subtitle="Open & closed drawers for this branch"
+            action={
+              <Link href="/branch/cash" className="text-xs font-semibold text-brand hover:underline">
+                Teller console <ArrowRight className="inline size-3" />
+>>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
               </Link>
-            ))}
+            }
+          />
+          <CardBody>
+            {data.tills.length === 0 ? (
+              <PortalEmptyState title="No active cash drawers" description="Cash till records for this branch will appear here." />
+            ) : (
+              <div className="space-y-2.5">
+                {data.tills.map((t) => (
+                  <div key={t.id} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+                    <div>
+                      <p className="text-xs font-semibold text-ink">{t.tellerName}</p>
+                      <p className="text-[11px] text-muted">
+                        Open {formatINR(t.openingBalancePaise)} · In {formatINR(t.receiptsPaise)} · Out {formatINR(t.paymentsPaise)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="tabular text-xs font-bold text-ink">{formatINR(t.closingBalancePaise)}</p>
+                      <StatusBadge status={t.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader title="Recent branch approvals" subtitle="Maker-checker isolated to your branch" />
-          <div className="divide-y divide-line">
-            {data.approvals.slice(0, 5).map((req) => (
-              <div key={req.id} className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-surface2/40">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink">{req.title}</p>
-                  <p className="text-xs text-muted">
-                    {req.makerName} · {formatDateTime(req.createdAt)}
-                  </p>
-                </div>
-                <StatusBadge status={req.status} />
-              </div>
-            ))}
-            {data.approvals.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted">No branch approval requests yet.</p>
-            ) : null}
-          </div>
+          <CardHeader
+            title="Recent branch journals"
+            subtitle="Posted transactions for this branch"
+            action={
+              <Link href="/branch/operations" className="text-xs font-semibold text-brand hover:underline">
+                Operations <ArrowRight className="inline size-3" />
+              </Link>
+            }
+          />
+          <CardBody>
+            {data.recentJournals.length === 0 ? (
+              <PortalEmptyState title="No branch postings yet" description="Counter cash and branch transfers will appear here." />
+            ) : (
+              <ul className="space-y-2.5">
+                {data.recentJournals.map((j) => (
+                  <li key={j.id} className="flex items-start justify-between gap-3 border-b border-line/60 pb-2.5 last:border-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-semibold text-ink">{j.reference}</p>
+                      <p className="truncate text-xs text-muted">{j.narration}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <StatusBadge status={j.status} />
+                      <p className="mt-1 text-[11px] text-muted">{formatDateTime(j.postedAt)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
         </Card>
       </div>
     </div>
