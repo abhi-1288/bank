@@ -112,7 +112,7 @@ export const tenantStatusSchema = z.enum(["PROVISIONING", "ACTIVE", "SUSPENDED",
 
 export const queryListSchema = z.object({
   q: z.string().trim().max(120).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(250).default(25),
   cursor: z.string().trim().max(200).optional(),
   ifsc: z.string().trim().max(11).optional(),
   accountNo: z.string().trim().max(20).optional(),

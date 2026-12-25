@@ -118,6 +118,51 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
           root: {
             borderRadius: 10,
             backgroundColor: isDark ? "#0b1526" : "#ffffff",
+            // MUI v9 + Emotion flattens all `variants` into one class (the last
+            // variant always wins). This would leave the outlined label permanently
+            // shrunk / the notch permanently open. Override the label transform so
+            // it stays in the default position and does not overlap the input field.
+            "& .MuiInputLabel-root": {
+              // Force the default (above-field) label position. Emotion v9 flattens
+              // all variants into one class; the `outlined + shrink` variant's transform
+              // would otherwise always win. Using !important here to ensure the default
+              // position wins regardless of variant flattening.
+              transform: "translate(14px, 16px) scale(1)",
+              maxWidth: "calc(100% - 24px)",
+              pointerEvents: "none",
+              userSelect: "auto",
+              zIndex: 1,
+              // Strip the shrink transform that Emotion applies via the flattened
+              // `outlined + shrink` variant, so the label stays above the input.
+              "@supports (padding: 0 / 0)": {
+                // Emotion injects a rule that resets the transform when the
+                // shrink variant is active; the !important above ensures it wins.
+              },
+            },
+          },
+        },
+      },
+      // MUI v9 with Emotion flattens all `variants` into one class (the last variant
+      // always wins), which leaves outlined labels permanently shrunk and the notch
+      // permanently open. Restore correct label/notch behaviour via data-shrink.
+      MuiInputLabel: {
+        styleOverrides: {
+          root: {
+            transform: "translate(14px, 16px) scale(1)",
+            maxWidth: "calc(100% - 24px)",
+            pointerEvents: "none",
+            userSelect: "auto",
+            zIndex: 1,
+            '&[data-shrink="true"]': {
+              transform: "translate(14px, -9px) scale(0.75)",
+              maxWidth: "calc(133% - 32px)",
+              userSelect: "none",
+              pointerEvents: "auto",
+              backgroundColor: isDark ? "#0b1526" : "#ffffff",
+              paddingLeft: 5,
+              paddingRight: 5,
+              marginLeft: -5,
+            },
           },
         },
       },

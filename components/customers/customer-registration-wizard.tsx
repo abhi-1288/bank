@@ -116,6 +116,8 @@ export function CustomerRegistrationWizard({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<RegistrationSuccess | null>(null);
+  const [isDraft, setIsDraft] = useState(false);
+  const [draftStep, setDraftStep] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -140,6 +142,44 @@ export function CustomerRegistrationWizard({
     return () => {
       active = false;
     };
+  }, []);
+
+  // Resume draft from localStorage on mount
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("customer_registration_draft");
+      if (stored && !result && step === 0) {
+        const draft = JSON.parse(stored);
+        setStep(draft.step ?? 0);
+        setFullName(draft.fullName ?? "");
+        setEmail(draft.email ?? "");
+        setMobile(draft.mobile ?? "");
+        setDob(draft.dob ?? "");
+        setGender(draft.gender ?? "Prefer not to say");
+        setCategory(draft.category ?? "General");
+        setOccupation(draft.occupation ?? "");
+        setAnnualIncomeRupees(draft.annualIncomeRupees ?? "0");
+        setPan(draft.pan ?? "");
+        setRiskClass(draft.riskClass ?? "LOW");
+        setKycDocType(draft.kycDocType ?? "AADHAAR_MASKED");
+        setKycDocRef(draft.kycDocRef ?? "");
+        setPhotoFile(draft.photoFile ? new File([], draft.photoFile.name) : null);
+        setSignatureFile(draft.signatureFile ? new File([], draft.signatureFile.name) : null);
+        setNomineeName(draft.nomineeName ?? "");
+        setNomineeRelation(draft.nomineeRelation ?? "");
+        setNomineeDob(draft.nomineeDob ?? "");
+        setNomineeAddress(draft.nomineeAddress ?? "");
+        setPassword(draft.password ?? "");
+        setConfirmPassword(draft.confirmPassword ?? "");
+        setSubmitKycApproval(draft.submitKycApproval ?? true);
+        setStepError(draft.stepError ?? null);
+        setIsDraft(true);
+        setDraftStep(draft.step ?? 0);
+        localStorage.removeItem("customer_registration_draft");
+      }
+    } catch (e) {
+      // ignore storage errors
+    }
   }, []);
 
   const validateCurrentStep = (): boolean => {
@@ -191,6 +231,41 @@ export function CustomerRegistrationWizard({
 
   const handleNext = () => {
     if (validateCurrentStep()) setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  };
+
+  const saveDraft = () => {
+    const draft = {
+      step,
+      fullName: fullName.trim(),
+      email: email.trim(),
+      mobile: mobile.trim(),
+      dob: dob || undefined,
+      gender: gender || undefined,
+      nationality: nationality.trim() || "Indian",
+      category: category.trim() || "General",
+      occupation: occupation.trim() || undefined,
+      annualIncomeRupees: annualIncomeRupees || "0",
+      pan: pan.trim().toUpperCase() || undefined,
+      riskClass: riskClass || "LOW",
+      kycDocType: kycDocType || "AADHAAR_MASKED",
+      kycDocRef: kycDocRef || undefined,
+      photoFile: photoFile ? { name: photoFile.name, size: photoFile.size } : undefined,
+      signatureFile: signatureFile ? { name: signatureFile.name, size: signatureFile.size } : undefined,
+      nomineeName: nomineeName.trim() || undefined,
+      nomineeRelation: nomineeRelation.trim() || undefined,
+      nomineeDob: nomineeDob || undefined,
+      nomineeAddress: nomineeAddress.trim() || undefined,
+      password: password || undefined,
+      confirmPassword: confirmPassword || undefined,
+      submitKycApproval: submitKycApproval,
+      stepError: stepError || null,
+    };
+    try {
+      localStorage.setItem("customer_registration_draft", JSON.stringify(draft));
+      setIsDraft(true);
+    } catch (e) {
+      // ignore storage errors
+    }
   };
 
   const handleSubmit = async () => {

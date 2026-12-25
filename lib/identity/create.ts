@@ -323,7 +323,7 @@ export async function createCustomerIdentity(session: Session, input: CustomerCr
                $14,$15,$16,$17,$18,$19,
                $20,$21,$22,$23,$24,
                $25,$26,$27,$28::date,$29,
-               CASE WHEN $7 = 'SUBMITTED' THEN now() ELSE NULL END, $30)
+               CASE WHEN $7::text = 'SUBMITTED' THEN now() ELSE NULL END, $30)
        RETURNING customer_id, customer_no, status, kyc_status, signature_serial_no`,
       [
         tenantId,
