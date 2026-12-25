@@ -5,7 +5,7 @@ import { createBankingSession, createPlatformSession, fingerprintHash } from "@/
 import { getEnv } from "@/lib/env";
 import { writePlatformAudit, writeTenantAudit } from "@/lib/audit/audit";
 import { rateLimit } from "@/lib/cache/store";
-import type { Portal } from "@/lib/rbac/permissions";
+import { PORTAL_PERMISSION, hasPermission, type Portal } from "@/lib/rbac/permissions";
 
 export class LoginError extends Error {
   constructor(
@@ -51,6 +51,7 @@ export async function authenticate(input: {
   password: string;
   portal: Portal;
   tenantCode?: string;
+  accountNumber?: string;
   ip?: string;
   userAgent?: string;
 }): Promise<{ cookie: string; portal: Portal; displayName: string; tenantCode: string | null; platformUserId?: string }> {
@@ -120,8 +121,26 @@ export async function authenticate(input: {
   const tenant = await getTenantByCode(input.tenantCode);
   if (!tenant || tenant.status !== "ACTIVE") throw new LoginError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
 
-  const user = await withTenant(tenant.tenant_id, (client) =>
-    client
+  const user = await withTenant(tenant.tenant_id, (client) => {
+    if (input.portal === "CUSTOMER" && input.accountNumber) {
+      return client
+        .query<{ user_id: string; email: string; display_name: string }>(
+          `SELECT u.user_id, u.email, u.display_name
+             FROM banking.users u
+             JOIN banking.customers c
+               ON c.tenant_id = u.tenant_id AND c.user_id = u.user_id
+             JOIN public.bank_accounts ba
+               ON ba.tenant_id = c.tenant_id AND ba.customer_id = c.customer_id
+            WHERE u.tenant_id = $1
+              AND u.user_type = 'CUSTOMER'
+              AND u.status = 'ACTIVE'
+              AND ba.account_number = $2
+            LIMIT 1`,
+          [tenant.tenant_id, input.accountNumber],
+        )
+        .then((r) => r.rows[0] ?? null);
+    }
+    return client
       .query<{ user_id: string; email: string; display_name: string }>(
         `SELECT user_id, email, display_name FROM banking.users
           WHERE tenant_id = $1
@@ -130,8 +149,8 @@ export async function authenticate(input: {
             AND status = 'ACTIVE'`,
         [tenant.tenant_id, input.email, userType],
       )
-      .then((r) => r.rows[0] ?? null),
-  );
+      .then((r) => r.rows[0] ?? null);
+  });
   const cred = user
     ? await withTenant(tenant.tenant_id, (client) =>
         client
@@ -173,10 +192,51 @@ export async function authenticate(input: {
       [tenant.tenant_id, user.user_id],
     ),
   );
+  const { roleCodes, permissionCodes } = await withTenant(tenant.tenant_id, async (client) => {
+    const roles = await client.query<{ code: string }>(
+      `SELECT r.code
+         FROM banking.user_roles ur
+         JOIN banking.roles r ON r.tenant_id = ur.tenant_id AND r.role_id = ur.role_id
+        WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND r.active = true
+          AND ur.effective_from <= now() AND (ur.effective_to IS NULL OR ur.effective_to > now())`,
+      [tenant.tenant_id, user.user_id],
+    );
+    const perms = await client.query<{ permission_code: string }>(
+      `SELECT DISTINCT rp.permission_code
+         FROM banking.user_roles ur
+         JOIN banking.roles r ON r.tenant_id = ur.tenant_id AND r.role_id = ur.role_id
+         JOIN banking.role_permissions rp ON rp.tenant_id = ur.tenant_id AND rp.role_id = ur.role_id
+        WHERE ur.tenant_id = $1 AND ur.user_id = $2 AND r.active = true
+          AND ur.effective_from <= now() AND (ur.effective_to IS NULL OR ur.effective_to > now())`,
+      [tenant.tenant_id, user.user_id],
+    );
+    return { roleCodes: roles.rows.map((row) => row.code), permissionCodes: perms.rows.map((row) => row.permission_code) };
+  });
+
+  const canAccess = (portal: Portal) => hasPermission(permissionCodes, PORTAL_PERMISSION[portal]);
+
+  // Resolve the portal the user's permissions actually allow (prevents /forbidden after login).
+  let resolvedPortal: Portal = input.portal;
+  if (!canAccess(input.portal)) {
+    const candidates: Portal[] = ["BANK_ADMIN", "HEAD_OFFICE", "BRANCH", "CUSTOMER"];
+    const allowed = candidates.filter((p) => canAccess(p));
+    if (allowed.length === 1) {
+      resolvedPortal = allowed[0];
+    } else {
+      const hint =
+        allowed.length > 1
+          ? `Use one of: ${allowed.map((p) => p.replace("_", " ")).join(", ")}.`
+          : roleCodes.length === 0
+            ? "No role is assigned to this account. Contact your bank admin."
+            : "Contact your bank admin to assign the correct portal role.";
+      throw new LoginError("PORTAL_NOT_ALLOWED", 403, `This account cannot access the selected portal. ${hint}`);
+    }
+  }
+
   const cookie = await createBankingSession({
     tenantId: tenant.tenant_id,
     userId: user.user_id,
-    portal: input.portal,
+    portal: resolvedPortal,
     ip: input.ip,
     userAgent: input.userAgent,
     deviceLabel: context.deviceLabel,
@@ -185,7 +245,7 @@ export async function authenticate(input: {
     actorId: user.user_id,
     actorType: userType,
     action: "AUTH.LOGIN",
-    payload: { portal: input.portal, ...context },
+    payload: { portal: resolvedPortal, selectedPortal: input.portal, ...context },
   });
-  return { cookie, portal: input.portal, displayName: user.display_name, tenantCode: tenant.tenant_code };
+  return { cookie, portal: resolvedPortal, displayName: user.display_name, tenantCode: tenant.tenant_code };
 }

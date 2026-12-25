@@ -20,7 +20,13 @@ export async function POST(request: NextRequest) {
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) return badRequest("Login details are invalid.", validationErrors(parsed.error.issues));
 
-  const normalized = normalizeAuthIdentifier(parsed.data.identifier ?? parsed.data.email ?? "");
+  const loginIdentifier =
+    parsed.data.portal === "CUSTOMER"
+      ? parsed.data.accountNumber ?? parsed.data.identifier ?? parsed.data.email ?? ""
+      : parsed.data.identifier ?? parsed.data.email ?? "";
+  const normalized = parsed.data.portal === "CUSTOMER" && parsed.data.accountNumber
+    ? { value: parsed.data.accountNumber, kind: "email" as const }
+    : normalizeAuthIdentifier(loginIdentifier);
   if (!normalized) {
     return badRequest("Enter a valid email address or 10–15 digit mobile number.");
   }
@@ -31,6 +37,7 @@ export async function POST(request: NextRequest) {
       password: parsed.data.password,
       portal: parsed.data.portal,
       tenantCode: parsed.data.tenantCode,
+      accountNumber: parsed.data.accountNumber,
       ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim(),
       userAgent: request.headers.get("user-agent") ?? undefined,
     });
@@ -54,7 +61,13 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (error instanceof LoginError) {
-      return problem(error.status, error.code, error.status === 401 ? "Invalid credentials" : "Login failed", error.message);
+      const title =
+        error.status === 401
+          ? "Invalid credentials"
+          : error.status === 403
+            ? "Portal access not allowed"
+            : "Login failed";
+      return problem(error.status, error.code, title, error.message);
     }
     if (isDbUnavailableError(error)) {
       return problem(

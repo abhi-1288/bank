@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Avatar from "@mui/material/Avatar";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
@@ -15,6 +16,7 @@ import IconButton from "@mui/material/IconButton";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
 import AccountBalanceRounded from "@mui/icons-material/AccountBalanceRounded";
 import AccountBalanceWalletRounded from "@mui/icons-material/AccountBalanceWalletRounded";
 import AccountCircleRounded from "@mui/icons-material/AccountCircleRounded";
@@ -126,16 +128,11 @@ export function DashboardShell({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [profileMenu, setProfileMenu] = useState<string | null>(null);
-
-  const handleProfileMenuToggle = () => {
-    setProfileMenu(prev => prev === "profile" ? null : "profile");
-  };
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [timeoutWarning, setTimeoutWarning] = useState(false);
-  const [idleRemainingSec, setIdleRemainingSec] = useState<number>(900);
+  const [idleRemainingSec, setIdleRemainingSec] = useState<number>(Math.floor(EMPLOYEE_TIMEOUT_MS / 1000));
   const lastActivityRef = useRef<number>(0);
   const pathname = usePathname();
   const router = useRouter();
@@ -154,24 +151,45 @@ export function DashboardShell({
 
   async function logout() {
     setMenuAnchor(null);
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
+    try {
+      sessionStorage.removeItem("bankapp:session");
+      sessionStorage.removeItem("bankapp:lastActivity");
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" });
+    } finally {
+      router.replace("/login");
+      router.refresh();
+    }
   }
 
-  // Real 15-minute employee session inactivity monitor
+  // Real 15-minute employee session inactivity monitor (sessionStorage-backed)
   useEffect(() => {
     if (portal === "CUSTOMER") return;
-    lastActivityRef.current = Date.now();
-    const reset = () => {
-      lastActivityRef.current = Date.now();
+
+    const storageKey = "bankapp:lastActivity";
+    const now = Date.now();
+    const stored = Number(sessionStorage.getItem(storageKey) || "0");
+    lastActivityRef.current = stored > 0 ? stored : now;
+    if (!stored) sessionStorage.setItem(storageKey, String(now));
+
+    const persistActivity = () => {
+      const ts = Date.now();
+      lastActivityRef.current = ts;
+      sessionStorage.setItem(storageKey, String(ts));
       setTimeoutWarning(false);
-      setIdleRemainingSec(900);
+      setIdleRemainingSec(Math.floor(EMPLOYEE_TIMEOUT_MS / 1000));
     };
-    const events = ["mousedown", "keydown", "scroll", "touchstart"];
-    for (const ev of events) window.addEventListener(ev, reset, { passive: true });
-    const interval = setInterval(() => {
-      const idle = Date.now() - lastActivityRef.current;
+
+    const events: Array<keyof WindowEventMap> = ["mousedown", "keydown", "scroll", "touchstart", "click"];
+    for (const ev of events) window.addEventListener(ev, persistActivity, { passive: true });
+
+    const tick = () => {
+      const last = Number(sessionStorage.getItem(storageKey) || String(lastActivityRef.current));
+      lastActivityRef.current = last;
+      const idle = Date.now() - last;
       const rem = Math.max(0, Math.floor((EMPLOYEE_TIMEOUT_MS - idle) / 1000));
       setIdleRemainingSec(rem);
       if (idle >= EMPLOYEE_TIMEOUT_MS) {
@@ -179,12 +197,17 @@ export function DashboardShell({
       } else if (idle >= EMPLOYEE_TIMEOUT_MS - WARNING_BEFORE_MS) {
         setTimeoutWarning(true);
       }
-    }, 10_000);
-    return () => {
-      for (const ev of events) window.removeEventListener(ev, reset);
-      clearInterval(interval);
     };
-  });
+
+    tick();
+    const interval = window.setInterval(tick, 1000);
+
+    return () => {
+      for (const ev of events) window.removeEventListener(ev, persistActivity);
+      window.clearInterval(interval);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portal]);
 
   const renderLabel = (item: NavItem) =>
     item.labelKey ? t.nav[item.labelKey] : item.label;
@@ -233,13 +256,8 @@ export function DashboardShell({
       {/* Desktop collapsible sidebar */}
       <aside
         className={cn(
-<<<<<<< HEAD
           "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border bg-[var(--surface)] backdrop-blur transition-all duration-200 lg:flex",
           collapsed ? "w-[76px] px-2.5 py-5" : "w-[264px] px-4 py-5",
-=======
-          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-surface/95 backdrop-blur transition-all duration-200 lg:flex",
-          collapsed ? "w-[74px] px-2.5 py-4" : "w-[248px] px-3.5 py-4",
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
         )}
       >
         <div className={cn("mb-6 flex items-center justify-between gap-2", collapsed && "justify-center")}>
@@ -292,13 +310,8 @@ export function DashboardShell({
         )}
       </aside>
 
-<<<<<<< HEAD
-      <div className="transition-all duration-200 lg:pl-[76px] lg:pl-[264px]">
+      <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]")}>
         <header className="sticky top-0 z-30 flex h-[68px] items-center gap-3 border-b border-border bg-[var(--surface)] px-4 backdrop-blur-md sm:px-6">
-=======
-      <div className={cn("transition-all duration-200", collapsed ? "lg:pl-[74px]" : "lg:pl-[248px]")}>
-        <header className="sticky top-0 z-30 flex h-[64px] items-center gap-2.5 border-b border-line bg-surface/92 px-4 backdrop-blur-md sm:px-6">
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
           <IconButton
             className="lg:!hidden"
             onClick={() => setMobileOpen((v) => !v)}
@@ -344,22 +357,46 @@ export function DashboardShell({
           <Tooltip title="User profile">
             <IconButton
               size="small"
-              onClick={handleProfileMenuToggle}
+              onClick={(e) => setMenuAnchor(e.currentTarget)}
               aria-label="User profile"
-              sx={{ border: "1px solid var(--line)", borderRadius: 2.5, p: 1 }}
+              aria-haspopup="menu"
+              aria-expanded={menuAnchor ? "true" : undefined}
+              sx={{ border: "1px solid var(--line)", borderRadius: 2.5, p: 0.75, gap: 0.5 }}
             >
-              <AccountCircleRounded sx={{ fontSize: 18 }} />
-              <span className="text-[10px] font-bold ml-1"> profile </span>
+              <Avatar sx={{ width: 24, height: 24, fontSize: 10, fontWeight: 700, bgcolor: "primary.main" }}>
+                {initials || "U"}
+              </Avatar>
+              <span className="hidden text-[11px] font-semibold text-ink sm:inline">Profile</span>
+              <ExpandMoreRounded sx={{ fontSize: 16, color: "var(--muted)" }} />
             </IconButton>
           </Tooltip>
 
           <Menu
-            anchorEl={profileMenu}
-            open={profileMenu != null}
-            onClose={() => setProfileMenu(null)}
+            anchorEl={menuAnchor}
+            open={Boolean(menuAnchor)}
+            onClose={() => setMenuAnchor(null)}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
+            slotProps={{ paper: { sx: { mt: 1, minWidth: 220, borderRadius: 2 } } }}
           >
-            <MenuItem onClick={handleProfileMenuToggle}>Sign out</MenuItem>
-            <MenuItem onClick={handleProfileMenuToggle}>Cancel</MenuItem>
+            <Box sx={{ px: 2, py: 1.25 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 700, color: "text.primary" }}>{user.displayName}</Typography>
+              <Typography sx={{ fontSize: 11, color: "text.secondary", wordBreak: "break-word" }}>{user.email}</Typography>
+              <Typography sx={{ fontSize: 11, color: "text.secondary", mt: 0.25 }}>
+                {user.roleCodes.join(", ") || "No role"}
+              </Typography>
+            </Box>
+            <Divider />
+            <MenuItem
+              onClick={() => {
+                setMenuAnchor(null);
+                void logout();
+              }}
+              sx={{ color: "error.main", fontWeight: 600 }}
+            >
+              <LogoutRounded sx={{ fontSize: 18, mr: 1 }} />
+              {t.actions.signOut}
+            </MenuItem>
           </Menu>
 
         <Tooltip title="Switch language (EN / हिंदी)">
@@ -386,7 +423,6 @@ export function DashboardShell({
           </Tooltip>
         </header>
 
-<<<<<<< HEAD
         <div className="no-print border-b border-border bg-[var(--surface)] px-4 py-1.5 text-[11px] text-muted sm:px-6">
           {t.sandboxNotice}
         </div>
@@ -394,11 +430,6 @@ export function DashboardShell({
         {/* Mobile drawer */}
         {mobileOpen ? (
           <div className="fixed inset-0 top-[68px] z-30 overflow-y-auto bg-[var(--surface)] px-4 py-5 lg:hidden">
-=======
-        {/* Mobile drawer */}
-        {mobileOpen ? (
-          <div className="fixed inset-0 top-[64px] z-30 overflow-y-auto bg-surface px-4 py-5 lg:hidden">
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
             {navList(items, false)}
             <div className="mt-5">{actions}</div>
           </div>

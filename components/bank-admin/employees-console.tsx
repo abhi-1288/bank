@@ -23,6 +23,12 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -165,6 +171,7 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [actionMenu, setActionMenu] = useState<{ anchor: HTMLElement; employee: Employee } | null>(null);
 
   const canCreate = permissions.includes("tenant.employee.create");
   const canUpdate = permissions.includes("tenant.employee.update");
@@ -391,59 +398,29 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
       key: "employee",
       header: "Employee",
       render: (e) => (
-        <div>
-          <p className="font-semibold text-ink">{e.fullName}</p>
-          <p className="text-[11px] text-muted">{e.employeeNo} · {e.email}</p>
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-[11px] truncate">{e.fullName}</span>
+          <span className="text-[9px] text-muted">{e.employeeNo}</span>
         </div>
       ),
     },
     { key: "branch", header: "Branch", render: (e) => e.branchName ?? "Unassigned" },
-    { key: "org", header: "Department / Designation", render: (e) => `${e.department ?? "—"} / ${e.designation ?? "—"}` },
-    { key: "roles", header: "Roles", render: (e) => e.roleCodes.join(", ") || "—" },
-    { key: "signature", header: "Signature serial", render: (e) => <span className="font-mono text-xs">{e.signatureSerialNo ?? "—"}</span> },
-    { key: "sessions", header: "Active sessions", render: (e) => e.activeSessions },
+    { key: "org", header: "Dept/Designation", render: (e) => `${e.department?.slice(0,8) ?? "—"} / ${e.designation?.slice(0,8) ?? "—"}` },
+    { key: "roles", header: "Roles", render: (e) => e.roleCodes.slice(0,3).join(", ") || "—" },
+    { key: "signature", header: "Sig. serial", render: (e) => <span className="text-[9px] font-mono truncate">{e.signatureSerialNo ?? "—"}</span> },
+    { key: "sessions", header: "Sess.", render: (e) => (e.activeSessions ?? 0) > 0 ? <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">{e.activeSessions}</span> : <span className="text-[9px] text-muted">0</span> },
     { key: "status", header: "Status", render: (e) => <StatusBadge status={e.status} /> },
     {
       key: "actions",
-      header: "Actions",
+      header: "",
       render: (e) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="ghost" onClick={() => void openDetails(e)}><Eye className="size-3.5" /> Details</Button>
-          {canUpdate ? <Button size="sm" variant="ghost" onClick={() => openEdit(e)}><Pencil className="size-3.5" /> Edit</Button> : null}
-          {canTransfer ? (
-            <Button size="sm" variant="ghost" onClick={() => {
-              setTransferTarget(e);
-              setTransferBranchId("");
-              setTransferReason("");
-              setFormError(null);
-            }}><ArrowRightLeft className="size-3.5" /> Transfer</Button>
-          ) : null}
-          {canPromote ? (
-            <Button size="sm" variant="ghost" onClick={() => {
-              setPromoteTarget(e);
-              setPromoteDesignation(catalog?.designations[0]?.title ?? "");
-              setPromoteRoleCode(catalog?.roles[0]?.code ?? "");
-              setPromoteReason("");
-              setFormError(null);
-            }}><Award className="size-3.5" /> Promote</Button>
-          ) : null}
-          {canUpdate && e.activeSessions > 0 ? (
-            <Button size="sm" variant="ghost" onClick={() => void revokeSessions(e)}><KeyRound className="size-3.5" /> Revoke sessions</Button>
-          ) : null}
-          {canUpdate ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteTarget(e);
-              }}
-            >
-              <Trash2 className="size-3.5" /> Delete
-            </Button>
-          ) : null}
-        </div>
+        <IconButton
+          size="small"
+          aria-label={`Actions for ${e.fullName}`}
+          onClick={(ev) => setActionMenu({ anchor: ev.currentTarget, employee: e })}
+        >
+          <MoreHorizIcon fontSize="small" />
+        </IconButton>
       ),
     },
   ];
@@ -458,24 +435,26 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
           title="Employee directory"
           subtitle="Live tenant-scoped employees, roles, branches, and active sessions"
           action={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="relative w-full sm:w-auto">
                 <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted" />
-                <Input className="h-9 w-60 pl-9" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Name, email, employee no…" />
+                <Input className="h-9 w-full sm:w-64 pl-9" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Name, employee no…" />
               </div>
-              <Select className="h-9 w-44" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value); setPage(1); }}>
-                <option value="">All branches</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} · {b.name}</option>)}
-              </Select>
-              <Select className="h-9 w-36" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-                <option value="">All statuses</option>
-                <option value="ACTIVE">Active</option>
-                <option value="INVITED">Invited</option>
-                <option value="SUSPENDED">Suspended</option>
-                <option value="TERMINATED">Terminated</option>
-              </Select>
-              <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}><RefreshCw className="size-3.5" /></Button>
-              {canCreate ? <Button size="sm" onClick={() => { setCreateForm(EMPTY_CREATE); setFormError(null); setCreateOpen(true); }}><UserPlus className="size-4" /> Create employee</Button> : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <Select className="h-9 w-44" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value); setPage(1); }}>
+                  <option value="">All branches</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} · {b.name}</option>)}
+                </Select>
+                <Select className="h-9 w-36" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+                  <option value="">All statuses</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INVITED">Invited</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="TERMINATED">Terminated</option>
+                </Select>
+                <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}><RefreshCw className="size-3.5" /></Button>
+                {canCreate ? <Button size="sm" onClick={() => { setCreateForm(EMPTY_CREATE); setFormError(null); setCreateOpen(true); }}><UserPlus className="size-4" /> Create employee</Button> : null}
+              </div>
             </div>
           }
         />
@@ -493,117 +472,177 @@ export function EmployeesConsole({ permissions = [] }: { permissions?: string[] 
         ) : null}
       </Card>
 
+
+      <Menu
+        anchorEl={actionMenu?.anchor ?? null}
+        open={Boolean(actionMenu)}
+        onClose={() => setActionMenu(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        {actionMenu ? (() => {
+          const e = actionMenu.employee;
+          const close = () => setActionMenu(null);
+          const items: React.ReactNode[] = [
+            <MenuItem key="details" onClick={() => { close(); void openDetails(e); }}>
+              <ListItemIcon><Eye className="size-4" /></ListItemIcon>
+              <ListItemText>Details</ListItemText>
+            </MenuItem>,
+          ];
+          if (canUpdate) items.push(
+            <MenuItem key="edit" onClick={() => { close(); openEdit(e); }}>
+              <ListItemIcon><Pencil className="size-4" /></ListItemIcon>
+              <ListItemText>Edit</ListItemText>
+            </MenuItem>
+          );
+          if (canTransfer) items.push(
+            <MenuItem key="transfer" onClick={() => { close(); setTransferTarget(e); setTransferBranchId(""); setTransferReason(""); setFormError(null); }}>
+              <ListItemIcon><ArrowRightLeft className="size-4" /></ListItemIcon>
+              <ListItemText>Transfer</ListItemText>
+            </MenuItem>
+          );
+          if (canPromote) items.push(
+            <MenuItem key="promote" onClick={() => { close(); setPromoteTarget(e); setPromoteDesignation(catalog?.designations[0]?.title ?? ""); setPromoteRoleCode(catalog?.roles[0]?.code ?? ""); setPromoteReason(""); setFormError(null); }}>
+              <ListItemIcon><Award className="size-4" /></ListItemIcon>
+              <ListItemText>Promote</ListItemText>
+            </MenuItem>
+          );
+          if (canUpdate && e.activeSessions > 0) items.push(
+            <MenuItem key="revoke" onClick={() => { close(); void revokeSessions(e); }}>
+              <ListItemIcon><KeyRound className="size-4" /></ListItemIcon>
+              <ListItemText>Revoke sessions</ListItemText>
+            </MenuItem>
+          );
+          if (canUpdate) items.push(
+            <MenuItem key="delete" onClick={() => { close(); setDeleteError(null); setDeleteTarget(e); }} sx={{ color: "error.main" }}>
+              <ListItemIcon><Trash2 className="size-4 text-red-600" /></ListItemIcon>
+              <ListItemText>Delete</ListItemText>
+            </MenuItem>
+          );
+          return items;
+        })() : null}
+      </Menu>
       {createOpen ? (
-        <Modal title="Create employee identity" onClose={() => setCreateOpen(false)} wide>
-          {formError ? <Alert tone="danger" title="Could not create employee"><pre className="whitespace-pre-wrap font-mono text-xs">{formError}</pre></Alert> : null}
-          <form onSubmit={submitCreate} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field label="Full name" htmlFor="e-name">
-              <Input id="e-name" required value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} placeholder="Priya Sharma" />
-            </Field>
-            <Field label="Work email" htmlFor="e-email">
-              <Input id="e-email" type="email" required value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder="priya@irv.bank" />
-            </Field>
-            <Field label="Mobile" htmlFor="e-mobile">
-              <Input id="e-mobile" value={createForm.mobile} onChange={(e) => setCreateForm({ ...createForm, mobile: e.target.value })} placeholder="9876543210" />
-            </Field>
-            <Field label="Employee number" htmlFor="e-no" hint="Auto-generated if left blank">
-              <Input id="e-no" value={createForm.employeeNo} onChange={(e) => setCreateForm({ ...createForm, employeeNo: e.target.value.toUpperCase() })} placeholder="EMP-102" />
-            </Field>
-            <Field label="Branch" htmlFor="e-branch">
-              <Select id="e-branch" value={createForm.branchId} onChange={(e) => setCreateForm({ ...createForm, branchId: e.target.value })}>
-                <option value="">Current session branch</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} · {b.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Role" htmlFor="e-role">
-              <Select id="e-role" value={createForm.roleCode} onChange={(e) => setCreateForm({ ...createForm, roleCode: e.target.value })}>
-                {catalog?.roles.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Department" htmlFor="e-dept">
-              <Select id="e-dept" value={createForm.department} onChange={(e) => setCreateForm({ ...createForm, department: e.target.value })}>
-                <option value="">None</option>
-                {catalog?.departments.map((d) => <option key={d} value={d}>{d}</option>)}
-              </Select>
-            </Field>
-            <Field label="Designation" htmlFor="e-desig">
-              <Select id="e-desig" value={createForm.designation} onChange={(e) => setCreateForm({ ...createForm, designation: e.target.value })}>
-                <option value="">None</option>
-                {catalog?.designations.map((d) => <option key={d.title} value={d.title}>{d.title} ({d.department})</option>)}
-              </Select>
-            </Field>
-            <Field label="Signature serial number" htmlFor="e-sig" hint="Defaults to SIG-<employee number>">
-              <Input id="e-sig" value={createForm.signatureSerialNo} onChange={(e) => setCreateForm({ ...createForm, signatureSerialNo: e.target.value })} />
-            </Field>
-            <Field label="Joining date" htmlFor="e-joining">
-              <Input id="e-joining" type="date" value={createForm.joiningDate} onChange={(e) => setCreateForm({ ...createForm, joiningDate: e.target.value })} />
-            </Field>
-            <Field label="Initial password" htmlFor="e-password" hint={process.env.NEXT_PUBLIC_PASSWORD_MIN_LENGTH ? `Minimum ${process.env.NEXT_PUBLIC_PASSWORD_MIN_LENGTH} characters with uppercase, lowercase, number and symbol` : "Must meet the bank password policy"}>
-              <Input id="e-password" type="password" required value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} autoComplete="new-password" />
-            </Field>
-            <Field label="Initial status" htmlFor="e-status">
-              <Select id="e-status" value={createForm.status} onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}>
-                <option value="ACTIVE">Active</option>
-                <option value="INVITED">Invited</option>
-              </Select>
-            </Field>
-            <div className="flex justify-end gap-2 border-t border-line pt-4 sm:col-span-2">
-              <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saving}>{saving ? "Creating…" : <><Plus className="size-4" /> Create employee</>}</Button>
+        <Modal title="Create employee identity" onClose={() => setCreateOpen(false)} width={720}>
+          {formError ? <div className="px-5 pt-4"><Alert tone="danger" title="Could not create employee"><pre className="whitespace-pre-wrap font-mono text-xs">{formError}</pre></Alert></div> : null}
+          <form onSubmit={submitCreate} className="px-5 py-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Full name" htmlFor="e-name">
+                <Input id="e-name" required value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} placeholder="Priya Sharma" autoComplete="name" />
+              </Field>
+              <Field label="Work email" htmlFor="e-email">
+                <Input id="e-email" type="email" required value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder="priya@irv.bank" autoComplete="email" />
+              </Field>
+
+              <Field label="Employee number" htmlFor="e-no" hint="Leave blank to auto-generate">
+                <Input id="e-no" value={createForm.employeeNo} onChange={(e) => setCreateForm({ ...createForm, employeeNo: e.target.value.toUpperCase() })} placeholder="EMP-102" />
+              </Field>
+              <Field label="Mobile" htmlFor="e-mobile">
+                <Input id="e-mobile" value={createForm.mobile} onChange={(e) => setCreateForm({ ...createForm, mobile: e.target.value })} placeholder="+91 98765 43210" autoComplete="tel" />
+              </Field>
+
+              <Field label="Branch" htmlFor="e-branch">
+                <Select id="e-branch" value={createForm.branchId} onChange={(e) => setCreateForm({ ...createForm, branchId: e.target.value })}>
+                  <option value="">Current session branch</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} ? {b.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Role" htmlFor="e-role">
+                <Select id="e-role" value={createForm.roleCode} onChange={(e) => setCreateForm({ ...createForm, roleCode: e.target.value })}>
+                  {catalog?.roles.map((r) => <option key={r.code} value={r.code}>{r.code} ? {r.name}</option>)}
+                </Select>
+              </Field>
+
+              <Field label="Department" htmlFor="e-dept">
+                <Select id="e-dept" value={createForm.department} onChange={(e) => setCreateForm({ ...createForm, department: e.target.value })}>
+                  <option value="">None</option>
+                  {catalog?.departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                </Select>
+              </Field>
+              <Field label="Designation" htmlFor="e-desig">
+                <Select id="e-desig" value={createForm.designation} onChange={(e) => setCreateForm({ ...createForm, designation: e.target.value })}>
+                  <option value="">None</option>
+                  {catalog?.designations.map((d) => <option key={d.title} value={d.title}>{d.title}</option>)}
+                </Select>
+              </Field>
+
+              <Field label="Signature serial" htmlFor="e-sig" hint="Defaults to SIG-<employee number>">
+                <Input id="e-sig" value={createForm.signatureSerialNo} onChange={(e) => setCreateForm({ ...createForm, signatureSerialNo: e.target.value })} placeholder="SIG-EMP-102" />
+              </Field>
+              <Field label="Joining date" htmlFor="e-joining">
+                <Input id="e-joining" type="date" value={createForm.joiningDate} onChange={(e) => setCreateForm({ ...createForm, joiningDate: e.target.value })} />
+              </Field>
+
+              <Field label="Initial status" htmlFor="e-status">
+                <Select id="e-status" value={createForm.status} onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INVITED">Invited</option>
+                </Select>
+              </Field>
+              <Field label="Initial password" htmlFor="e-password" hint="Must meet the bank password policy">
+                <Input id="e-password" type="password" required value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} autoComplete="new-password" placeholder="Enter a strong password" />
+              </Field>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
+              <Button variant="secondary" type="button" onClick={() => setCreateOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Creating?" : <><Plus className="size-4" /> Create employee</>}</Button>
             </div>
           </form>
         </Modal>
       ) : null}
 
       {editTarget ? (
-        <Modal title={`Edit employee · ${editTarget.employeeNo}`} onClose={() => setEditTarget(null)} wide>
-          {formError ? <Alert tone="danger" title="Could not update employee"><pre className="whitespace-pre-wrap font-mono text-xs">{formError}</pre></Alert> : null}
-          <form onSubmit={submitEdit} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field label="Full name" htmlFor="u-name"><Input id="u-name" required value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} /></Field>
-            <Field label="Work email" htmlFor="u-email"><Input id="u-email" type="email" required value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></Field>
-            <Field label="Mobile" htmlFor="u-mobile"><Input id="u-mobile" value={editForm.mobile} onChange={(e) => setEditForm({ ...editForm, mobile: e.target.value })} /></Field>
-            <Field label="Branch" htmlFor="u-branch">
-              <Select id="u-branch" value={editForm.branchId} onChange={(e) => setEditForm({ ...editForm, branchId: e.target.value })}>
-                <option value="">Keep current branch</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} · {b.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Department" htmlFor="u-dept">
-              <Select id="u-dept" value={editForm.department} onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}>
-                <option value="">Keep current department</option>
-                {catalog?.departments.map((d) => <option key={d} value={d}>{d}</option>)}
-              </Select>
-            </Field>
-            <Field label="Designation" htmlFor="u-desig">
-              <Select id="u-desig" value={editForm.designation} onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}>
-                <option value="">Keep current designation</option>
-                {catalog?.designations.map((d) => <option key={d.title} value={d.title}>{d.title} ({d.department})</option>)}
-              </Select>
-            </Field>
-            <Field label="Signature serial" htmlFor="u-sig"><Input id="u-sig" value={editForm.signatureSerialNo} onChange={(e) => setEditForm({ ...editForm, signatureSerialNo: e.target.value })} /></Field>
-            <Field label="Joining date" htmlFor="u-joining"><Input id="u-joining" type="date" value={editForm.joiningDate} onChange={(e) => setEditForm({ ...editForm, joiningDate: e.target.value })} /></Field>
-            <Field label="Roles" htmlFor="u-roles" hint={canManageRoles ? "Select one or more roles" : "Requires tenant.role.manage to change multiple roles"}>
-              <Select
-                id="u-roles"
-                value={editForm.roleCodes[0] ?? ""}
-                disabled={!canManageRoles}
-                onChange={(e) => setEditForm({ ...editForm, roleCodes: e.target.value ? [e.target.value] : [] })}
-              >
-                <option value="">Keep current roles</option>
-                {catalog?.roles.map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Status" htmlFor="u-status" hint="Suspend or terminate immediately revokes active sessions">
-              <Select id="u-status" value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
-                <option value="ACTIVE">Active</option>
-                <option value="INVITED">Invited</option>
-                <option value="SUSPENDED">Suspended</option>
-                <option value="TERMINATED">Terminated</option>
-              </Select>
-            </Field>
-            <div className="flex justify-end gap-2 border-t border-line pt-4 sm:col-span-2">
-              <Button variant="secondary" onClick={() => setEditTarget(null)}>Cancel</Button>
-              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
+        <Modal title={`Edit employee ? ${editTarget.employeeNo}`} onClose={() => setEditTarget(null)} width={720}>
+          {formError ? <div className="px-5 pt-4"><Alert tone="danger" title="Could not update employee"><pre className="whitespace-pre-wrap font-mono text-xs">{formError}</pre></Alert></div> : null}
+          <form onSubmit={submitEdit} className="px-5 py-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Full name" htmlFor="u-name"><Input id="u-name" required value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} /></Field>
+              <Field label="Work email" htmlFor="u-email"><Input id="u-email" type="email" required value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></Field>
+              <Field label="Mobile" htmlFor="u-mobile"><Input id="u-mobile" value={editForm.mobile} onChange={(e) => setEditForm({ ...editForm, mobile: e.target.value })} placeholder="+91 98765 43210" /></Field>
+              <Field label="Branch" htmlFor="u-branch">
+                <Select id="u-branch" value={editForm.branchId} onChange={(e) => setEditForm({ ...editForm, branchId: e.target.value })}>
+                  <option value="">Keep current branch</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.branchCode} ? {b.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Department" htmlFor="u-dept">
+                <Select id="u-dept" value={editForm.department} onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}>
+                  <option value="">Keep current department</option>
+                  {catalog?.departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                </Select>
+              </Field>
+              <Field label="Designation" htmlFor="u-desig">
+                <Select id="u-desig" value={editForm.designation} onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}>
+                  <option value="">Keep current designation</option>
+                  {catalog?.designations.map((d) => <option key={d.title} value={d.title}>{d.title} ({d.department})</option>)}
+                </Select>
+              </Field>
+              <Field label="Signature serial" htmlFor="u-sig"><Input id="u-sig" value={editForm.signatureSerialNo} onChange={(e) => setEditForm({ ...editForm, signatureSerialNo: e.target.value })} /></Field>
+              <Field label="Joining date" htmlFor="u-joining"><Input id="u-joining" type="date" value={editForm.joiningDate} onChange={(e) => setEditForm({ ...editForm, joiningDate: e.target.value })} /></Field>
+              <Field label="Role" htmlFor="u-roles" hint={canManageRoles ? "Select a role" : "Requires tenant.role.manage"}>
+                <Select
+                  id="u-roles"
+                  value={editForm.roleCodes[0] ?? ""}
+                  disabled={!canManageRoles}
+                  onChange={(e) => setEditForm({ ...editForm, roleCodes: e.target.value ? [e.target.value] : [] })}
+                >
+                  <option value="">Keep current roles</option>
+                  {catalog?.roles.map((r) => <option key={r.code} value={r.code}>{r.code} ? {r.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Status" htmlFor="u-status" hint="Suspend/terminate revokes active sessions">
+                <Select id="u-status" value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INVITED">Invited</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="TERMINATED">Terminated</option>
+                </Select>
+              </Field>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
+              <Button variant="secondary" type="button" onClick={() => setEditTarget(null)}>Cancel</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Saving?" : "Save changes"}</Button>
             </div>
           </form>
         </Modal>

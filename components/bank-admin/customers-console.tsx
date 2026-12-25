@@ -1,10 +1,5 @@
 "use client";
 
-<<<<<<< HEAD
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { RefreshCw } from "lucide-react";
-=======
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -28,7 +23,6 @@ import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -351,56 +345,6 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
       <Card>
         <CardHeader
           title="Customer directory"
-<<<<<<< HEAD
-          action={
-            <div className="flex flex-wrap items-center gap-2">
-            <input
-              className="h-9 w-60 pl-2"
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setPage(1); }}
-              placeholder="Name, customer no…"
-            />
-            <select className="h-9 w-44" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-              <option value="">All statuses</option>
-              <option value="KYC_PENDING">KYC Pending</option>
-              <option value="ACTIVE">Active</option>
-            </select>
-            <select className="h-9 w-36" value={kycFilter} onChange={(e) => { setKycFilter(e.target.value); setPage(1); }}>
-              <option value="">All KYC states</option>
-              <option value="KYC_Pending">KYC Pending</option>
-              <option value="ACTIVE">Active</option>
-            </select>
-            <Button size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
-              <RefreshCw className="size-3.5" />
-            </Button>
-            {canCreate ? (
-              <Button size="sm" onClick={handleCreate}>Create customer</Button>
-            ) : null}
-            </div>
-          }
-        />
-        {loading ? <CardBody>Loading…</CardBody> : (
-          <div className="space-y-3">
-            {filtered.length === 0 ? (
-              <p className="text-sm text-muted">No customers match the current filters.</p>
-            ) : (
-              <ul className="space-y-1.5 text-sm">
-                {visible.map((c) => (
-                  <li key={c.customer_id} className="border-b border-line/60 pb-1 last:border-0">
-                    <span className="font-semibold text-ink">{c.fullName}</span>
-                    <span className="text-muted">{c.customer_no} · {c.branchName ?? "Unassigned"} · {c.status} · {c.createdAt}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {filtered.length > 10 ? (
-              <div className="flex items-center justify-between text-xs text-muted">
-                <span>{filtered.length} customers · page {currentPage} of {totalPages}</span>
-                <div>
-                  <Button size="sm" variant="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Prev</Button>
-                  <Button size="sm" variant="secondary" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}>Next</Button>
-                </div>
-=======
           subtitle="One banking.users identity per customer linked to all of their accounts"
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -415,7 +359,6 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
                   }}
                   placeholder="Name, CIF, account no, IFSC…"
                 />
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
               </div>
               <select
                 className="h-9 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink outline-none focus:border-brand"
@@ -661,26 +604,6 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
                 </Button>
               ) : null}
             </div>
-<<<<<<< HEAD
-            <div className="p-5">
-              <form className="mt-4 grid gap-2 sm:grid-cols-2">
-                <input
-                  required
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink"
-                  placeholder="Full name"
-                  onChange={(e) => {/* state management simplified */}}
-                />
-                <input
-                  type="email"
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink"
-                  placeholder="Email"
-                  onChange={(e) => {/* state management simplified */}}
-                />
-                <select className="h-9 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink">
-                  <option value="">Current session branch</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>{b.branchCode} · {b.name}</option>
-=======
             {details.accounts.length === 0 ? (
               <p className="mt-3 text-xs text-muted">No bank accounts linked to this customer yet.</p>
             ) : (
@@ -735,7 +658,6 @@ export function CustomersConsole({ permissions = [] }: { permissions?: string[] 
                       </span>
                       <span className="font-mono text-ink">{formatINR(d.principalPaise)}</span>
                     </li>
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
                   ))}
                 </ul>
               )}

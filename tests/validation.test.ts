@@ -25,6 +25,16 @@ describe("request validation", () => {
     expect(loginSchema.safeParse({ email: "a@b.co", password: "long-password", portal: "GOD_MODE" }).success).toBe(false);
   });
 
+  it("accepts customer login by account number", () => {
+    const result = loginSchema.safeParse({
+      accountNumber: "0010100000001",
+      password: "long-dev-password",
+      portal: "CUSTOMER",
+      tenantCode: "SYNTHA",
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("normalizes and validates tenant codes", () => {
     const good = tenantCreateSchema.safeParse({
       tenantCode: " synthb ",

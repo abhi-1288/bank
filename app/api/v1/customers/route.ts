@@ -69,23 +69,6 @@ export async function POST(request: NextRequest) {
   const normalizedEmail = d.email.trim().toLowerCase();
 
   try {
-<<<<<<< HEAD
-    const customerNo = d.customerNo ?? `CUST-${new Date().getTime()}`;
-    // Check for duplicate customer number
-    const duplicate = await withTenant(tenantId, async (client) => {
-      const existing = await client.query<{ rowCount: number } | null>(
-        `SELECT 1 FROM banking.customers WHERE tenant_id = $1 AND customer_no = $2 LIMIT 1`,
-        [tenantId, customerNo],
-      );
-      return (existing?.rowCount ?? 0) > 0;
-    });
-    if (duplicate) {
-      return badRequest("Customer number already exists.");
-    }
-    const { session } = auth;
-    const user = await withTenant(tenantId, async (client) => {
-      const existingUser = await client.query<{ rowCount: number } | null>(
-=======
     const customerNo = d.customerNo ?? `CUST-${Date.now()}`;
     const hashed = await hashPassword(d.password);
 
@@ -99,18 +82,9 @@ export async function POST(request: NextRequest) {
       }
 
       const existingUser = await client.query(
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
         `SELECT 1 FROM banking.users WHERE tenant_id = $1 AND email = $2 LIMIT 1`,
         [tenantId, normalizedEmail],
       );
-<<<<<<< HEAD
-      if ((existingUser?.rowCount ?? 0) > 0) {
-        return badRequest("A user already uses this email.");
-      }
-      const { hashPassword } = await import("@/lib/auth/password");
-      const hashed = await hashPassword(d.password);
-      const createdUser = await client.query(
-=======
       if ((existingUser.rowCount ?? 0) > 0) {
         return { conflict: "A user already uses this email." as const };
       }
@@ -125,7 +99,6 @@ export async function POST(request: NextRequest) {
       }
 
       const createdUser = await client.query<{ user_id: string }>(
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
         `INSERT INTO banking.users (tenant_id, user_type, email, display_name, status, mobile)
          VALUES ($1,'CUSTOMER',$2,$3,'ACTIVE',$4) RETURNING user_id`,
         [tenantId, normalizedEmail, d.fullName, d.mobile?.trim() || null],
@@ -162,11 +135,6 @@ export async function POST(request: NextRequest) {
 
       await client.query(
         `INSERT INTO banking.audit_events
-<<<<<<< HEAD
-         (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
-        VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_CREATED','CUSTOMER',$3,$4::jsonb)`,
-        [tenantId, session.userId ?? "00000000-0000-0000-0000-000000000000", createdCustomer.rows[0].customer_id, JSON.stringify({ customerType: d.customerType })],
-=======
            (tenant_id, actor_type, actor_id, action, entity_type, entity_id, payload_json)
          VALUES ($1,'EMPLOYEE',$2,'IDENTITY.CUSTOMER_CREATED','CUSTOMER',$3,$4::jsonb)`,
         [
@@ -175,7 +143,6 @@ export async function POST(request: NextRequest) {
           createdCustomer.rows[0].customer_id,
           JSON.stringify({ customerType: d.customerType, branchId: primaryBranchId }),
         ],
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
       );
 
       return { customer: createdCustomer.rows[0] };

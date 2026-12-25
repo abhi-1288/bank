@@ -145,7 +145,26 @@ export function LoginForm({
         setError(describeApiError(data, `Sign in failed (HTTP ${response.status}).`));
         return;
       }
-      router.push(data.redirectTo ?? REDIRECTS[portal] ?? "/");
+
+      const resolvedPortal = String(data.portal ?? portal);
+
+      // Client-side session marker for UI/session timer (actual auth remains in HttpOnly cookie).
+      try {
+        sessionStorage.setItem(
+          "bankapp:session",
+          JSON.stringify({
+            portal: resolvedPortal,
+            tenantCode: needsBank ? bankCode.trim().toUpperCase() : null,
+            identifier: isCustomer ? accountNumber.trim() : identifier.trim(),
+            signedInAt: new Date().toISOString(),
+          }),
+        );
+        sessionStorage.setItem("bankapp:lastActivity", String(Date.now()));
+      } catch {
+        // ignore storage errors (private mode / blocked storage)
+      }
+
+      router.push(data.redirectTo ?? REDIRECTS[resolvedPortal] ?? "/");
       router.refresh();
     } catch (cause) {
       setError(describeApiError(null, `Unable to reach the server: ${cause instanceof Error ? cause.message : String(cause)}`));

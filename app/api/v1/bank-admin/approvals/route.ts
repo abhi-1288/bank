@@ -3,10 +3,6 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
-<<<<<<< HEAD
-import { serviceErrorResponse, validationErrors } from "@/lib/http/service-error";
-import { queryListSchema } from "@/lib/validation";
-=======
 import { auditActor, writeAuditEvent } from "@/lib/bank-admin/audit";
 import { badRequest, serviceErrorResponse, validationErrors } from "@/lib/http/service-error";
 
@@ -18,7 +14,6 @@ const approvalCreateSchema = z.object({
   branchId: z.string().uuid().optional().nullable(),
   amountPaise: z.coerce.number().int().min(0).max(10_000_000_000_000).optional(),
 });
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
 
 export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.workflow.manage");
@@ -75,18 +70,9 @@ export async function POST(request: NextRequest) {
   } catch {
     return badRequest("Request body must be valid JSON.");
   }
-<<<<<<< HEAD
-  const { title, actionType } = body as { title: string; actionType: string };
-  const branchId = (body as { branchId?: string }).branchId;
-  const amountPaise = (body as { amountPaise?: number }).amountPaise;
-  const makerName = (body as { makerName?: string }).makerName;
-  if (!title || !actionType) {
-    return NextResponse.json({ error: "Title and action type are required." }, { status: 400 });
-=======
   const parsed = approvalCreateSchema.safeParse(body);
   if (!parsed.success) {
     return badRequest("Approval request payload is invalid.", validationErrors(parsed.error.issues));
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
   }
   const d = parsed.data;
   const actor = auditActor(auth.session);

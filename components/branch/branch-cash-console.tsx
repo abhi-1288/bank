@@ -7,15 +7,9 @@ import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/com
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
-<<<<<<< HEAD
-import { formatDateTime, formatINR } from "@/lib/format";
-import { useBranchCashData } from "@/components/banking/use-branch-data";
-import type { BankAccount, BranchRecord, CashTillRecord, JournalEntry } from "@/lib/bank-engine/types";
-=======
 import { Alert } from "@/components/ui/feedback";
 import { formatDateTime, formatINR } from "@/lib/format";
 import { rupeesToPaise } from "@/lib/bank-engine/math";
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
 
 interface CashPayload {
   branchId: string | null;
@@ -48,21 +42,8 @@ interface CashPayload {
 }
 
 export function BranchCashConsole() {
-<<<<<<< HEAD
-  const { data, loading, refresh } = useBranchCashData();
-
-  // Mutate function for cash operations (branch-cash-console mutations)
-  const mutate = async (action: string, variables: any, metadata?: string) => {
-    // TODO: implement proper API mutation when endpoints are ready
-    // For now, refresh data and return success
-    void refresh();
-    return { ok: true };
-  };
-
-=======
   const { data, loading, refreshing, error, refresh, mutate } = usePortalData<CashPayload>("/api/v1/branch/cash");
   const [action, setAction] = useState<"DEPOSIT" | "WITHDRAWAL">("DEPOSIT");
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
   const [accountNumber, setAccountNumber] = useState("");
   const [amountRupees, setAmountRupees] = useState("");
   const [narration, setNarration] = useState("");

@@ -7,90 +7,6 @@ import { PortalEmptyState, PortalErrorState, PortalLoadingSkeleton } from "@/com
 import { StatCard } from "@/components/ui/stat-card";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
-<<<<<<< HEAD
-import { useBranchData } from "@/components/banking/use-branch-data";
-import { formatDateTime, formatINR } from "@/lib/format";
-import type {
-  ApprovalRequestRecord,
-  BankAccount,
-  BranchRecord,
-  CustomerRecord,
-  DisputeRecord,
-} from "@/lib/bank-engine/types";
-
-interface BranchSnapshot {
-  branchScopeId: string | null;
-  branches: BranchRecord[];
-  customers: CustomerRecord[];
-  accounts: BankAccount[];
-  approvals: ApprovalRequestRecord[];
-  disputes: DisputeRecord[];
-}
-
-export function BranchOverview() {
-  const { data, loading, error, refresh } = useBranchData();
-  if (loading || !data) return <div className="panel h-64 animate-pulse bg-surface2/60" />;
-
-  const branch = data.branches.find((b) => b.id === data.branchScopeId) ?? data.branches[0];
-  const pendingApprovals = data.approvals.filter((a) => a.status === "PENDING");
-  const openDisputes = data.disputes.filter((d) => d.status !== "RESOLVED");
-
-  return (
-    <div className="space-y-6">
-      {branch ? (
-        <section className="hero-banking relative overflow-hidden rounded-3xl p-6 text-white shadow-lg sm:p-7">
-          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-teal-200">
-                <span className="font-mono font-bold">{branch.ifsc}</span>
-                <span aria-hidden>·</span>
-                <span className="font-mono">MICR {branch.micr}</span>
-                <span aria-hidden>·</span>
-                <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
-                  DAY {branch.dayStatus}
-                </span>
-              </div>
-              <h2 className="text-2xl font-bold tracking-tight">{branch.name}</h2>
-              <p className="text-xs text-white/75">
-                {branch.address}, {branch.city}, {branch.state} {branch.pinCode} · Manager: {branch.managerName}
-              </p>
-            </div>
-            <Button
-              variant={branch.dayStatus === "OPEN" ? "secondary" : "primary"}
-              className={branch.dayStatus === "OPEN" ? "!bg-white/15 !text-white !border-white/25 hover:!bg-white/25" : "!bg-teal-500 !from-teal-500 !to-emerald-500"}
-              onClick={() =>
-                refresh()
-              }
-            >
-              {branch.dayStatus === "OPEN" ? "Close Branch Day" : "Open Branch Day"}
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Branch Customers" value={data.customers.length} hint="Scoped to assigned branch" icon={<GroupRounded />} />
-        <StatCard
-          label="Deposit Balances"
-          value={formatINR(data.accounts.reduce((s, a) => s + a.ledgerBalancePaise, 0), true)}
-          tone="success"
-          hint={`${data.accounts.length} accounts`}
-          icon={<AccountBalanceWalletRounded />}
-        />
-        <StatCard
-          label="Vault Cash"
-          value={formatINR(data.cashTills[0]?.closingBalancePaise ?? 0, true)}
-          hint={data.cashTills[0] ? `Till closing: ${formatINR(data.cashTills[0].closingBalancePaise)}` : "No active till"}
-          icon={<PaymentsRounded />}
-        />
-        <StatCard
-          label="Pending Queue"
-          value={data.approvals.length}
-          tone={data.approvals.length > 0 ? "warning" : "brand"}
-          hint={data.disputes.length > 0 ? `${data.disputes.length} open disputes` : "No open disputes"}
-          icon={<FactCheckRounded />}
-        />
-=======
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatINR } from "@/lib/format";
 
@@ -168,7 +84,6 @@ export function BranchOverview() {
             <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} /> Refresh
           </Button>
         </div>
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
       </div>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -180,62 +95,12 @@ export function BranchOverview() {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
-<<<<<<< HEAD
-          <CardHeader title="Quick branch desk actions" subtitle="Every financial entry posts to the double-entry ledger" />
-          <CardBody className="grid gap-3 sm:grid-cols-2">
-            {[
-              {
-                href: "/branch/customers",
-                title: "Customer 360 & Onboarding",
-                desc: "Search IFSC/account, KYC & onboarding",
-                Icon: PersonAddRounded,
-                color: "bg-[#134e9b]/10 text-[#134e9b] dark:bg-blue-500/15 dark:text-blue-300",
-              },
-              {
-                href: "/branch/cash",
-                title: "Teller Cash Desk",
-                desc: "Deposits, withdrawals & denominations",
-                Icon: PaymentsRounded,
-                color: "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-              },
-              {
-                href: "/branch/operations",
-                title: "Account Controls",
-                desc: "Freeze, lien, cheques & disputes",
-                Icon: SecurityRounded,
-                color: "bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
-              },
-              {
-                href: "/branch/operations",
-                title: "Checker Queue",
-                desc: `${data.approvals.length} awaiting review`,
-                Icon: FactCheckRounded,
-                color: "bg-teal-500/10 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
-              },
-            ].map(({ href, title, desc, Icon, color }) => (
-              <Link
-                key={title}
-                href={href}
-                className="group flex items-start gap-3 rounded-2xl border border-line bg-surface2/35 p-4 transition-all hover:border-brand/40 hover:bg-surface2/70"
-              >
-                <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${color}`}>
-                  <Icon sx={{ fontSize: 20 }} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center justify-between text-sm font-bold text-ink">
-                    <span>{title}</span>
-                    <ArrowForwardRounded sx={{ fontSize: 15, opacity: 0.5 }} />
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted">{desc}</p>
-                </div>
-=======
           <CardHeader
             title="Teller cash drawers"
             subtitle="Open & closed drawers for this branch"
             action={
               <Link href="/branch/cash" className="text-xs font-semibold text-brand hover:underline">
                 Teller console <ArrowRight className="inline size-3" />
->>>>>>> 4fc2fb3e3a9c979f2c2d9540a0f9fb697698b9a6
               </Link>
             }
           />

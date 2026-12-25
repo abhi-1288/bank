@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Building2, Eye, Pencil, Plus, RefreshCw, Search, ShieldOff, UserCheck } from "lucide-react";
+import { Building2, Eye, Pencil, Plus, RefreshCw, Search, ShieldOff, UserCheck, X } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
@@ -511,26 +511,31 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  width,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
+  width?: number;
 }) {
   return (
-    <div className="fixed inset-0 z-[1200] flex items-start justify-center overflow-y-auto bg-[#081a32]/55 p-4 sm:p-8" role="presentation" onClick={onClose}>
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center overflow-y-auto bg-slate-900/45 p-4 sm:p-6" role="presentation" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`panel w-full ${wide ? "max-w-4xl" : "max-w-2xl"} my-4 bg-surface shadow-2xl`}
+        style={width ? { maxWidth: width } : undefined}
+        className={`w-full ${!width ? (wide ? "max-w-4xl" : "max-w-2xl") : ""} my-auto rounded-xl border border-line bg-white shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <h2 className="text-[15px] font-semibold text-ink"><Building2 className="mr-2 inline size-4 text-brand" />{title}</h2>
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close dialog">✕</Button>
+        <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink"><Building2 className="size-4 text-brand" />{title}</h2>
+          <button type="button" onClick={onClose} className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink" aria-label="Close">
+            <X className="size-4" />
+          </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div>{children}</div>
       </div>
     </div>
   );
