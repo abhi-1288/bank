@@ -623,7 +623,16 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
   if (!session.tenantId) throw new WorkflowError(403, "TENANT_REQUIRED", "A bank tenant session is required.");
   const tenantId = session.tenantId;
   const actor = auditActor(session);
-  const openingDepositPaise = Math.max(0, Math.round((input.openingDepositRupees ?? 0) * 100));
+  const openingDepositRupees = input.openingDepositRupees ?? 500;
+  const openingDepositPaise = Math.round(openingDepositRupees * 100);
+  const minimumRequiredPaiseBase = 500 * 100; // ₹500 INR floor
+  if (openingDepositPaise < minimumRequiredPaiseBase) {
+    throw new WorkflowError(
+      400,
+      "MINIMUM_OPENING_BALANCE",
+      "Minimum opening balance for a new account is ₹500.00 (INR).",
+    );
+  }
 
   return withTenant(tenantId, async (client) => {
     const custRes = await client.query<{
@@ -683,6 +692,15 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
     const product = productRes.rows[0];
     if (!product || product.status !== "ACTIVE") {
       throw new WorkflowError(400, "PRODUCT_NOT_FOUND", "Selected banking product is not active or does not exist.");
+    }
+
+    const requiredMinPaise = Math.max(minimumRequiredPaiseBase, Number(product.min_balance_paise ?? 0));
+    if (openingDepositPaise < requiredMinPaise) {
+      throw new WorkflowError(
+        400,
+        "MINIMUM_OPENING_BALANCE",
+        `Minimum opening balance for ${product.name} is ₹${(requiredMinPaise / 100).toFixed(2)} (INR).`,
+      );
     }
 
     // For BRANCH employees, always force the employee's assigned branch (ignore client branchId)

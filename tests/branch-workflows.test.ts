@@ -47,9 +47,17 @@ describe("Branch customer onboarding validation", () => {
     expect(customerCreateSchema.safeParse({ ...validCustomer, dob: "18-05-1994" }).success).toBe(false);
   });
 
-  it("validates account opening request and rejects negative opening deposit", () => {
+  it("validates account opening request and enforces ₹500 (INR) minimum opening balance", () => {
     const productId = "11111111-1111-4111-8111-111111111111";
+    const defaultParsed = accountOpenRequestSchema.safeParse({ productId });
+    expect(defaultParsed.success).toBe(true);
+    if (defaultParsed.success) {
+      expect(defaultParsed.data.openingDepositRupees).toBe(500);
+      expect(defaultParsed.data.currency).toBe("INR");
+    }
+    expect(accountOpenRequestSchema.safeParse({ productId, openingDepositRupees: 500 }).success).toBe(true);
     expect(accountOpenRequestSchema.safeParse({ productId, openingDepositRupees: 2500 }).success).toBe(true);
+    expect(accountOpenRequestSchema.safeParse({ productId, openingDepositRupees: 499 }).success).toBe(false);
     expect(accountOpenRequestSchema.safeParse({ productId, openingDepositRupees: -100 }).success).toBe(false);
   });
 

@@ -64,7 +64,7 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
             borderRadius: 10,
             paddingInline: 18,
             paddingBlock: 8,
-            transition: "all 160ms ease",
+            transition: "background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 120ms ease",
           },
         },
         variants: [
@@ -100,10 +100,10 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
         styleOverrides: {
           root: {
             borderRadius: 16,
-            borderColor: isDark ? "#1f304b" : "#dce4f0",
+            borderColor: isDark ? "#1f304b" : "#dbe3ee",
             boxShadow: isDark
-              ? "0 1px 2px rgba(0,0,0,0.4)"
-              : "0 1px 3px rgba(11,37,69,0.04), 0 4px 12px rgba(11,37,69,0.03)",
+              ? "0 1px 2px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.18)"
+              : "0 1px 2px rgba(16,42,67,0.04), 0 1px 3px rgba(16,42,67,0.02)",
           },
         },
       },
@@ -118,26 +118,15 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
           root: {
             borderRadius: 10,
             backgroundColor: isDark ? "#0b1526" : "#ffffff",
+            transition: "border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1)",
             // MUI v9 + Emotion flattens all `variants` into one class (the last
-            // variant always wins). This would leave the outlined label permanently
-            // shrunk / the notch permanently open. Override the label transform so
-            // it stays in the default position and does not overlap the input field.
+            // variant always wins). Keep the default label position unless shrunk.
             "& .MuiInputLabel-root": {
-              // Force the default (above-field) label position. Emotion v9 flattens
-              // all variants into one class; the `outlined + shrink` variant's transform
-              // would otherwise always win. Using !important here to ensure the default
-              // position wins regardless of variant flattening.
               transform: "translate(14px, 16px) scale(1)",
               maxWidth: "calc(100% - 24px)",
               pointerEvents: "none",
               userSelect: "auto",
               zIndex: 1,
-              // Strip the shrink transform that Emotion applies via the flattened
-              // `outlined + shrink` variant, so the label stays above the input.
-              "@supports (padding: 0 / 0)": {
-                // Emotion injects a rule that resets the transform when the
-                // shrink variant is active; the !important above ensures it wins.
-              },
             },
           },
         },
@@ -187,6 +176,58 @@ export function buildBankMuiTheme(mode: "light" | "dark") {
         styleOverrides: {
           paper: {
             borderRadius: 18,
+            border: `1px solid ${isDark ? "#1f304b" : "#dbe3ee"}`,
+          },
+        },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: {
+            borderRadius: 12,
+            border: `1px solid ${isDark ? "#1f304b" : "#dbe3ee"}`,
+            alignItems: "center",
+          },
+        },
+      },
+      MuiStepLabel: {
+        styleOverrides: {
+          label: {
+            fontWeight: 500,
+            fontSize: "0.8125rem",
+            "&.Mui-active": {
+              fontWeight: 600,
+              color: isDark ? "#f1f5f9" : "#102A43",
+            },
+            "&.Mui-completed": {
+              fontWeight: 500,
+              color: isDark ? "#94a3b8" : "#475569",
+            },
+          },
+        },
+      },
+      MuiStepConnector: {
+        styleOverrides: {
+          line: {
+            borderColor: isDark ? "#1f304b" : "#dbe3ee",
+          },
+        },
+      },
+      MuiTableHead: {
+        styleOverrides: {
+          root: {
+            "& .MuiTableCell-head": {
+              fontWeight: 600,
+              fontSize: "0.75rem",
+              color: isDark ? "#94a3b8" : "#64748b",
+              borderBottomColor: isDark ? "#1f304b" : "#dbe3ee",
+            },
+          },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            borderBottomColor: isDark ? "rgba(31, 48, 75, 0.7)" : "rgba(219, 227, 238, 0.7)",
           },
         },
       },

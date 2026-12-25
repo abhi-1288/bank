@@ -211,6 +211,9 @@ export const customerCreateSchema = z.object({
   submitKycApproval: z.boolean().optional(),
 });
 
+export const MIN_ACCOUNT_OPENING_BALANCE_RUPEES = 500;
+export const DEFAULT_CURRENCY_CODE = "INR";
+
 export const accountOpenRequestSchema = z.object({
   productId: uuidSchema,
   branchId: uuidSchema.optional(),
@@ -218,7 +221,15 @@ export const accountOpenRequestSchema = z.object({
   nomineeRelation: z.string().trim().max(64).optional().or(z.literal("")),
   nomineeDob: isoDateSchema.optional().or(z.literal("")),
   nomineeAddress: z.string().trim().max(400).optional().or(z.literal("")),
-  openingDepositRupees: z.coerce.number().min(0).max(100_000_000).default(0),
+  openingDepositRupees: z.coerce
+    .number()
+    .min(
+      MIN_ACCOUNT_OPENING_BALANCE_RUPEES,
+      `Minimum opening balance is ₹${MIN_ACCOUNT_OPENING_BALANCE_RUPEES} (INR).`,
+    )
+    .max(100_000_000)
+    .default(MIN_ACCOUNT_OPENING_BALANCE_RUPEES),
+  currency: z.literal("INR").default(DEFAULT_CURRENCY_CODE),
   notes: z.string().trim().max(400).optional().or(z.literal("")),
   submitForApproval: z.boolean().optional(),
 });

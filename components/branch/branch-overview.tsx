@@ -119,9 +119,9 @@ export function BranchOverview({ permissions = [] }: { permissions?: string[] })
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-brand/10 text-brand">
+          <span className="grid size-10 place-items-center rounded-xl bg-brand/8 text-brand">
             <Building2 className="size-5" />
           </span>
           <div>
@@ -157,10 +157,10 @@ export function BranchOverview({ permissions = [] }: { permissions?: string[] })
               <Link
                 key={qa.href}
                 href={qa.href}
-                className="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/60 hover:bg-surface2/50"
+                className="panel group flex items-center justify-between gap-3 p-4 transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-brand/50 hover:bg-surface2/40"
               >
                 <div className="flex items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/8 text-brand">
                     <Icon className="size-5" />
                   </span>
                   <div>

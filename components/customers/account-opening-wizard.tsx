@@ -16,6 +16,7 @@ import {
 import MuiAlert from "@mui/material/Alert";
 import MuiButton from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
+import InputAdornment from "@mui/material/InputAdornment";
 import Step from "@mui/material/Step";
 import StepLabel from "@mui/material/StepLabel";
 import Stepper from "@mui/material/Stepper";
@@ -32,6 +33,8 @@ const STEPS = [
   "Nominee & Deposit",
   "Review & Submit",
 ] as const;
+
+const MIN_OPENING_RUPEES = 500;
 
 export function AccountOpeningWizard() {
   const searchParams = useSearchParams();
@@ -51,7 +54,7 @@ export function AccountOpeningWizard() {
   const [nomineeRelation, setNomineeRelation] = useState("");
   const [nomineeDob, setNomineeDob] = useState("");
   const [nomineeAddress, setNomineeAddress] = useState("");
-  const [openingDeposit, setOpeningDeposit] = useState("0");
+  const [openingDeposit, setOpeningDeposit] = useState(String(MIN_OPENING_RUPEES));
   const [notes, setNotes] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
@@ -77,7 +80,11 @@ export function AccountOpeningWizard() {
         setCustomers(custRes.items ?? []);
         setProducts(metaRes.products ?? []);
         setAssignedBranch(metaRes.assignedBranch);
-        if (metaRes.products?.[0]) setSelectedProductId(metaRes.products[0].id);
+        if (metaRes.products?.[0]) {
+          setSelectedProductId(metaRes.products[0].id);
+          const minR = Math.max(MIN_OPENING_RUPEES, (metaRes.products[0].minBalancePaise ?? 0) / 100);
+          setOpeningDeposit(String(minR));
+        }
         if (initialCustomerId && (custRes.items ?? []).some((c) => c.customer_id === initialCustomerId)) {
           setSelectedCustomerId(initialCustomerId);
         }
@@ -107,9 +114,19 @@ export function AccountOpeningWizard() {
 
   const selectedCustomer = customers.find((c) => c.customer_id === selectedCustomerId) ?? null;
   const selectedProduct = products.find((p) => p.id === selectedProductId) ?? null;
+  const requiredMinRupees = Math.max(MIN_OPENING_RUPEES, (selectedProduct?.minBalancePaise ?? 0) / 100);
+  const depositValue = Number(openingDeposit);
   const isKycApproved =
     selectedCustomer != null &&
     (selectedCustomer.status === "ACTIVE" || selectedCustomer.kyc_status === "VERIFIED");
+
+  const handleSelectProduct = (product: ProductOption) => {
+    setSelectedProductId(product.id);
+    const minForProduct = Math.max(MIN_OPENING_RUPEES, (product.minBalancePaise ?? 0) / 100);
+    if (!Number.isFinite(depositValue) || depositValue < minForProduct) {
+      setOpeningDeposit(String(minForProduct));
+    }
+  };
 
   const handleNext = () => {
     setError(null);
@@ -127,11 +144,21 @@ export function AccountOpeningWizard() {
       setError("Please select a banking product.");
       return;
     }
+    if (step === 2) {
+      if (!Number.isFinite(depositValue) || depositValue < requiredMinRupees) {
+        setError(`Minimum opening balance is ${formatINR(requiredMinRupees * 100)} (INR).`);
+        return;
+      }
+    }
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
   };
 
   const handleSubmit = async () => {
     if (!selectedCustomer || !selectedProduct) return;
+    if (!Number.isFinite(depositValue) || depositValue < requiredMinRupees) {
+      setError(`Minimum opening balance is ${formatINR(requiredMinRupees * 100)} (INR).`);
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
@@ -149,11 +176,12 @@ export function AccountOpeningWizard() {
         method: "POST",
         body: JSON.stringify({
           productId: selectedProduct.id,
+          currency: "INR",
           nomineeName: nomineeName.trim() || undefined,
           nomineeRelation: nomineeRelation.trim() || undefined,
           nomineeDob: nomineeDob || undefined,
           nomineeAddress: nomineeAddress.trim() || undefined,
-          openingDepositRupees: Number(openingDeposit) || 0,
+          openingDepositRupees: depositValue,
           notes: notes.trim() || undefined,
           submitForApproval: true,
         }),
@@ -170,42 +198,42 @@ export function AccountOpeningWizard() {
     return (
       <Card>
         <CardBody>
-          <div className="mx-auto max-w-2xl space-y-5 py-4">
-            <div className="flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+          <div className="mx-auto max-w-2xl space-y-6 py-4">
+            <div className="flex items-start gap-3.5">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="size-6" />
               </span>
               <div>
-                <h2 className="text-lg font-bold text-ink">Account opening submitted</h2>
-                <p className="text-xs text-muted">
-                  Linked directly to existing customer <span className="font-mono font-semibold">{result.customerNo}</span> — zero duplicate customer identity created.
+                <h2 className="text-lg font-bold tracking-tight text-ink">Account opening submitted</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Linked directly to existing customer <span className="font-mono font-semibold text-ink">{result.customerNo}</span> — no duplicate customer record created.
                 </p>
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Tile label="Generated Account Number" value={result.accountNumber} mono />
-              <Tile label="Branch IFSC" value={result.ifsc} mono />
-              <Tile label="Product" value={result.productName} />
-              <Tile label="Account Status" value={<StatusBadge status={result.status} />} />
-              <Tile label="Opening Deposit" value={formatINR(Math.round((Number(openingDeposit) || 0) * 100))} mono />
-              <Tile label="Approval Ref" value={result.approvalId ? result.approvalId.slice(0, 12) : "—"} mono />
+            <div className="grid divide-y divide-line border-y border-line sm:grid-cols-2 sm:divide-y-0">
+              <SummaryItem label="Generated Account Number" value={result.accountNumber} mono />
+              <SummaryItem label="Branch IFSC" value={result.ifsc} mono />
+              <SummaryItem label="Product" value={result.productName} />
+              <SummaryItem label="Account Status" value={<StatusBadge status={result.status} />} />
+              <SummaryItem label="Opening Deposit (INR)" value={formatINR(Math.round(depositValue * 100))} mono />
+              <SummaryItem label="Approval Reference" value={result.approvalId ? result.approvalId.slice(0, 12) : "—"} mono />
             </div>
 
-            <MuiAlert severity="info" variant="outlined" sx={{ borderRadius: 2, fontSize: 12 }}>
-              An authorized checker (Branch Manager / Head Office) must approve this request in Approval Tracking to activate the account and post the opening deposit journal.
-            </MuiAlert>
+            <p className="text-xs text-muted">
+              An authorized checker (Branch Manager or Head Office) must approve this request in Approval Tracking to activate the account and post the opening deposit journal in Indian Rupees (INR).
+            </p>
 
             <div className="flex flex-wrap gap-2.5">
               <Link
                 href={`/branch/customers/${result.customerId}`}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-semibold text-white hover:opacity-95"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg bg-brand px-4 text-xs font-semibold text-white transition-opacity hover:opacity-95"
               >
                 Open Customer 360
               </Link>
               <Link
                 href="/branch/approvals"
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface2"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-surface2"
               >
                 Track Approval Status
               </Link>
@@ -214,7 +242,7 @@ export function AccountOpeningWizard() {
                 onClick={() => {
                   setResult(null);
                   setStep(0);
-                  setOpeningDeposit("0");
+                  setOpeningDeposit(String(requiredMinRupees));
                   setNotes("");
                 }}
               >
@@ -231,13 +259,17 @@ export function AccountOpeningWizard() {
     <Card>
       <CardHeader
         title="Account opening wizard"
-        subtitle="Open Savings, Current, Salary, FD, RD, or configured accounts linked to an existing KYC-approved customer"
+        subtitle="Minimum opening balance ₹500.00 (INR) · linked directly to an existing KYC-approved customer"
         action={
           assignedBranch ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface2 px-3 py-1.5 text-xs font-semibold text-ink">
+            <div className="flex items-center gap-1.5 text-xs text-muted">
               <Building2 className="size-3.5 text-brand" />
-              {assignedBranch.branchCode} · {assignedBranch.name}
-            </span>
+              <span className="font-semibold text-ink">{assignedBranch.branchCode}</span>
+              <span aria-hidden>·</span>
+              <span>{assignedBranch.name}</span>
+              <span aria-hidden>·</span>
+              <span>INR (₹)</span>
+            </div>
           ) : null
         }
       />
@@ -250,192 +282,211 @@ export function AccountOpeningWizard() {
           <MuiAlert severity="error" sx={{ borderRadius: 2 }}>{loadError}</MuiAlert>
         ) : (
           <div className="space-y-6">
-            <Stepper activeStep={step} alternativeLabel>
-              {STEPS.map((label) => (
-                <Step key={label}>
-                  <StepLabel>{label}</StepLabel>
-                </Step>
-              ))}
-            </Stepper>
+            <div className="overflow-x-auto pb-1">
+              <Stepper activeStep={step} alternativeLabel sx={{ minWidth: 460 }}>
+                {STEPS.map((label) => (
+                  <Step key={label}>
+                    <StepLabel>{label}</StepLabel>
+                  </Step>
+                ))}
+              </Stepper>
+            </div>
 
             {error ? <MuiAlert severity="error" sx={{ borderRadius: 2 }}>{error}</MuiAlert> : null}
 
-            {step === 0 ? (
-              <div className="space-y-4">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search existing branch customer by name, CIF, mobile, or email…"
-                    className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none focus:border-brand"
-                  />
-                </div>
+            <div className="border-t border-line/70 pt-5">
+              {step === 0 ? (
+                <div className="space-y-4">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+                    <input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search existing branch customer by name, CIF, mobile, or email…"
+                      className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none transition-colors focus:border-brand"
+                    />
+                  </div>
 
-                {filteredCustomers.length === 0 ? (
-                  <MuiAlert severity="info" sx={{ borderRadius: 2 }}>
-                    No matching branch customers found. Register the customer first under{" "}
-                    <Link href="/branch/customers/new" className="font-semibold underline">
-                      Register customer
-                    </Link>
-                    .
-                  </MuiAlert>
-                ) : (
-                  <div className="grid max-h-[360px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
-                    {filteredCustomers.map((c) => {
-                      const active = c.customer_id === selectedCustomerId;
-                      const kycOk = c.status === "ACTIVE" || c.kyc_status === "VERIFIED";
+                  {filteredCustomers.length === 0 ? (
+                    <MuiAlert severity="info" sx={{ borderRadius: 2 }}>
+                      No matching branch customers found. Register the customer first under{" "}
+                      <Link href="/branch/customers/new" className="font-semibold underline">
+                        Register customer
+                      </Link>
+                      .
+                    </MuiAlert>
+                  ) : (
+                    <div className="grid max-h-[360px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+                      {filteredCustomers.map((c) => {
+                        const active = c.customer_id === selectedCustomerId;
+                        const kycOk = c.status === "ACTIVE" || c.kyc_status === "VERIFIED";
+                        return (
+                          <button
+                            key={c.customer_id}
+                            type="button"
+                            onClick={() => setSelectedCustomerId(c.customer_id)}
+                            className={`rounded-xl border p-3.5 text-left transition-all duration-150 ${
+                              active
+                                ? "border-brand bg-brand/5 ring-1 ring-brand/30"
+                                : "border-line bg-surface hover:border-brand/50"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-semibold text-ink">{c.full_name}</p>
+                                <p className="font-mono text-xs text-muted">{c.customer_no}</p>
+                              </div>
+                              <StatusBadge status={kycOk ? "ACTIVE" : c.kyc_status || c.status} />
+                            </div>
+                            <p className="mt-2 text-xs text-muted">
+                              {c.email ?? c.mobile ?? "—"} <span aria-hidden>·</span> {c.account_count ?? 0} account(s)
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedCustomer && !isKycApproved ? (
+                    <MuiAlert
+                      severity="warning"
+                      icon={<ShieldAlert className="size-4" />}
+                      sx={{ borderRadius: 2, fontSize: 12 }}
+                    >
+                      <strong>{selectedCustomer.full_name}</strong> ({selectedCustomer.customer_no}) has pending KYC. An authorized checker must verify KYC before an account can be opened.{" "}
+                      <Link href={`/branch/customers/${selectedCustomer.customer_id}`} className="font-semibold underline">
+                        Open Customer 360
+                      </Link>
+                    </MuiAlert>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {step === 1 ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {products.length === 0 ? (
+                    <MuiAlert severity="warning" sx={{ borderRadius: 2, gridColumn: "1 / -1" }}>
+                      No active banking products are configured yet. Ask your Bank Administrator to configure products.
+                    </MuiAlert>
+                  ) : (
+                    products.map((p) => {
+                      const active = p.id === selectedProductId;
+                      const minDisplayPaise = Math.max(MIN_OPENING_RUPEES * 100, p.minBalancePaise ?? 0);
                       return (
                         <button
-                          key={c.customer_id}
+                          key={p.id}
                           type="button"
-                          onClick={() => setSelectedCustomerId(c.customer_id)}
-                          className={`rounded-xl border p-3 text-left transition-all ${
+                          onClick={() => handleSelectProduct(p)}
+                          className={`rounded-xl border p-4 text-left transition-all duration-150 ${
                             active
-                              ? "border-brand bg-brand/5 ring-2 ring-brand/20"
+                              ? "border-brand bg-brand/5 ring-1 ring-brand/30"
                               : "border-line bg-surface hover:border-brand/50"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold text-ink">{c.full_name}</p>
-                              <p className="font-mono text-[11px] text-muted">{c.customer_no}</p>
-                            </div>
-                            <StatusBadge status={kycOk ? "ACTIVE" : c.kyc_status || c.status} />
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-brand">
+                              <Landmark className="size-3.5" /> {p.category}
+                            </span>
+                            <span className="font-mono font-semibold">{p.productTypeCode}</span>
                           </div>
-                          <div className="mt-2 flex items-center justify-between text-[11px] text-muted">
-                            <span>{c.email ?? c.mobile ?? "—"}</span>
-                            <span>{c.account_count ?? 0} account(s)</span>
-                          </div>
+                          <p className="mt-2.5 text-sm font-bold text-ink">{p.name}</p>
+                          <p className="mt-1 text-xs text-muted">
+                            Rate <strong className="tabular text-ink">{formatRateBps(p.interestRateBps)}</strong>
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            Min balance <strong className="font-mono tabular text-ink">{formatINR(minDisplayPaise)}</strong>
+                          </p>
                         </button>
                       );
-                    })}
+                    })
+                  )}
+                </div>
+              ) : null}
+
+              {step === 2 ? (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <TextField
+                      required
+                      label="Opening deposit"
+                      type="number"
+                      value={openingDeposit}
+                      onChange={(e) => setOpeningDeposit(e.target.value)}
+                      error={Number.isFinite(depositValue) && depositValue < requiredMinRupees}
+                      helperText={`Minimum opening balance: ${formatINR(requiredMinRupees * 100)} (INR)`}
+                      slotProps={{
+                        htmlInput: { min: requiredMinRupees, step: "0.01", className: "tabular font-mono" },
+                        input: {
+                          startAdornment: <InputAdornment position="start">₹</InputAdornment>,
+                          endAdornment: <InputAdornment position="end">INR</InputAdornment>,
+                        },
+                      }}
+                    />
+                    <TextField
+                      label="Currency"
+                      value="INR · Indian Rupee (₹)"
+                      disabled
+                      helperText="Standard settlement currency"
+                    />
+                    <TextField
+                      label="Nominee name (optional)"
+                      value={nomineeName}
+                      onChange={(e) => setNomineeName(e.target.value)}
+                      helperText="Defaults to customer's CIF nominee"
+                    />
                   </div>
-                )}
-
-                {selectedCustomer && !isKycApproved ? (
-                  <MuiAlert
-                    severity="warning"
-                    icon={<ShieldAlert className="size-4" />}
-                    sx={{ borderRadius: 2, fontSize: 12 }}
-                  >
-                    <strong>{selectedCustomer.full_name}</strong> ({selectedCustomer.customer_no}) has pending KYC. An authorized checker must verify KYC before an account can be opened.{" "}
-                    <Link href={`/branch/customers/${selectedCustomer.customer_id}`} className="font-semibold underline">
-                      Open Customer 360
-                    </Link>
-                  </MuiAlert>
-                ) : null}
-              </div>
-            ) : null}
-
-            {step === 1 ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {products.length === 0 ? (
-                  <MuiAlert severity="warning" sx={{ borderRadius: 2, gridColumn: "1 / -1" }}>
-                    No active banking products are configured yet. Ask your Bank Administrator to configure products.
-                  </MuiAlert>
-                ) : (
-                  products.map((p) => {
-                    const active = p.id === selectedProductId;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setSelectedProductId(p.id)}
-                        className={`rounded-xl border p-4 text-left transition-all ${
-                          active
-                            ? "border-brand bg-brand/5 ring-2 ring-brand/20"
-                            : "border-line bg-surface hover:border-brand/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand">
-                            <Landmark className="size-3.5" /> {p.category}
-                          </span>
-                          <span className="rounded-md bg-surface2 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
-                            {p.productTypeCode}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-sm font-bold text-ink">{p.name}</p>
-                        <p className="mt-1 text-xs text-muted">
-                          Interest: <strong className="text-ink">{formatRateBps(p.interestRateBps)}</strong>
-                        </p>
-                        <p className="text-xs text-muted">
-                          Min balance: <strong className="text-ink">{formatINR(p.minBalancePaise)}</strong>
-                        </p>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            ) : null}
-
-            {step === 2 ? (
-              <div className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField
+                      label="Nominee relation"
+                      value={nomineeRelation}
+                      onChange={(e) => setNomineeRelation(e.target.value)}
+                      placeholder="e.g. Spouse, Parent"
+                    />
+                    <TextField
+                      label="Nominee DOB"
+                      type="date"
+                      slotProps={{ inputLabel: { shrink: true } }}
+                      value={nomineeDob}
+                      onChange={(e) => setNomineeDob(e.target.value)}
+                    />
+                  </div>
                   <TextField
-                    label="Opening deposit (₹)"
-                    type="number"
-                    slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
-                    value={openingDeposit}
-                    onChange={(e) => setOpeningDeposit(e.target.value)}
-                    helperText="Balanced journal entry posts only when approved & activated"
+                    fullWidth
+                    label="Nominee address"
+                    value={nomineeAddress}
+                    onChange={(e) => setNomineeAddress(e.target.value)}
                   />
                   <TextField
-                    label="Nominee name (optional — defaults to CIF nominee)"
-                    value={nomineeName}
-                    onChange={(e) => setNomineeName(e.target.value)}
-                  />
-                  <TextField
-                    label="Nominee relation"
-                    value={nomineeRelation}
-                    onChange={(e) => setNomineeRelation(e.target.value)}
-                    placeholder="e.g. Spouse, Parent"
-                  />
-                  <TextField
-                    label="Nominee DOB"
-                    type="date"
-                    slotProps={{ inputLabel: { shrink: true } }}
-                    value={nomineeDob}
-                    onChange={(e) => setNomineeDob(e.target.value)}
+                    fullWidth
+                    multiline
+                    rows={2}
+                    label="Remarks / document checklist notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Confirm account opening form and KYC docs verified"
                   />
                 </div>
-                <TextField
-                  fullWidth
-                  label="Nominee address"
-                  value={nomineeAddress}
-                  onChange={(e) => setNomineeAddress(e.target.value)}
-                />
-                <TextField
-                  fullWidth
-                  multiline
-                  rows={2}
-                  label="Remarks / document checklist notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Confirm account opening form and KYC docs verified"
-                />
-              </div>
-            ) : null}
+              ) : null}
 
-            {step === 3 && selectedCustomer && selectedProduct ? (
-              <div className="space-y-4">
-                <MuiAlert severity="info" variant="outlined" sx={{ borderRadius: 2, fontSize: 12 }}>
-                  Account number will be generated atomically using your bank&apos;s configured numbering format and submitted to an authorized checker for activation.
-                </MuiAlert>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <Tile label="Customer" value={selectedCustomer.full_name} />
-                  <Tile label="Customer ID (CIF)" value={selectedCustomer.customer_no} mono />
-                  <Tile label="Existing Accounts" value={String(selectedCustomer.account_count ?? 0)} />
-                  <Tile label="Selected Product" value={`${selectedProduct.name} (${selectedProduct.productTypeCode})`} />
-                  <Tile label="Interest Rate" value={formatRateBps(selectedProduct.interestRateBps)} />
-                  <Tile label="Opening Deposit" value={formatINR(Math.round((Number(openingDeposit) || 0) * 100))} mono />
-                  <Tile label="Branch" value={assignedBranch ? `${assignedBranch.branchCode} · ${assignedBranch.name}` : "—"} />
-                  <Tile label="Nominee" value={nomineeName || "Default CIF nominee"} />
-                  <Tile label="Workflow" value="Maker-Checker Approval" />
+              {step === 3 && selectedCustomer && selectedProduct ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-muted">
+                    Account number will be generated atomically using your bank&apos;s configured format and submitted for checker activation. Currency is set to <strong className="text-ink">Indian Rupees (₹ · INR)</strong>.
+                  </p>
+                  <div className="grid divide-y divide-line border-y border-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3">
+                    <SummaryItem label="Customer" value={selectedCustomer.full_name} />
+                    <SummaryItem label="Customer ID (CIF)" value={selectedCustomer.customer_no} mono />
+                    <SummaryItem label="Existing Accounts" value={String(selectedCustomer.account_count ?? 0)} />
+                    <SummaryItem label="Selected Product" value={`${selectedProduct.name} (${selectedProduct.productTypeCode})`} />
+                    <SummaryItem label="Interest Rate" value={formatRateBps(selectedProduct.interestRateBps)} />
+                    <SummaryItem label="Opening Deposit" value={formatINR(Math.round(depositValue * 100))} mono />
+                    <SummaryItem label="Currency" value="INR (₹)" />
+                    <SummaryItem label="Branch" value={assignedBranch ? `${assignedBranch.branchCode} · ${assignedBranch.name}` : "—"} />
+                    <SummaryItem label="Nominee" value={nomineeName || "Default CIF nominee"} />
+                  </div>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             <div className="flex items-center justify-between border-t border-line pt-4">
               <MuiButton
@@ -473,11 +524,11 @@ export function AccountOpeningWizard() {
   );
 }
 
-function Tile({ label, value, mono }: { label: string; value: React.ReactNode; mono?: boolean }) {
+function SummaryItem({ label, value, mono }: { label: string; value: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="rounded-xl border border-line/80 bg-surface2/30 px-3 py-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">{label}</p>
-      <div className={`mt-1 truncate text-xs font-semibold text-ink ${mono ? "font-mono" : ""}`}>{value}</div>
+    <div className="px-2 py-3 sm:border-b sm:border-line/70">
+      <p className="text-[11px] font-medium text-muted">{label}</p>
+      <div className={`mt-1 truncate text-sm font-semibold text-ink ${mono ? "font-mono tabular" : ""}`}>{value}</div>
     </div>
   );
 }

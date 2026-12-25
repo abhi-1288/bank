@@ -221,15 +221,16 @@ export async function POST(request: NextRequest) {
         }
 
         const kycStatus = payload.status === "ACTIVE" ? "VERIFIED" : "PENDING";
+        const isVerified = kycStatus === "VERIFIED";
         const res = await client.query<{ customer_id: string; status: string }>(
           `UPDATE banking.customers
               SET status = $3, kyc_status = $4,
-                  kyc_verified_at = CASE WHEN $4 = 'VERIFIED' THEN now() ELSE kyc_verified_at END,
-                  approved_by = CASE WHEN $4 = 'VERIFIED' THEN $5 ELSE approved_by END,
+                  kyc_verified_at = CASE WHEN $6::boolean THEN now() ELSE kyc_verified_at END,
+                  approved_by = CASE WHEN $6::boolean THEN $5 ELSE approved_by END,
                   updated_at = now()
             WHERE tenant_id = $1 AND customer_id = $2
             RETURNING customer_id, status`,
-          [tenantId, payload.customerId, payload.status, kycStatus, actor.actorName],
+          [tenantId, payload.customerId, payload.status, kycStatus, actor.actorName, isVerified],
         );
         if (pendingAppr.rows[0] && payload.status === "ACTIVE") {
           await client.query(

@@ -188,16 +188,17 @@ export async function PATCH(request: NextRequest) {
       if (!existing.rows[0]) return null;
       await assertBranchAccess(client, auth.session, existing.rows[0].branch_id);
 
+      const isResolved = d.status === "RESOLVED" || d.status === "CLOSED" || d.status === "REJECTED";
       const res = await client.query(
         `UPDATE banking.service_requests
             SET status = $3,
                 resolution_note = COALESCE($4, resolution_note),
                 assigned_to_name = $5,
-                resolved_at = CASE WHEN $3 IN ('RESOLVED','CLOSED','REJECTED') THEN now() ELSE resolved_at END,
+                resolved_at = CASE WHEN $6::boolean THEN now() ELSE resolved_at END,
                 updated_at = now()
           WHERE tenant_id = $1 AND request_id = $2
           RETURNING request_id, request_ref, status, resolution_note, resolved_at`,
-        [tenantId, d.requestId, d.status, d.resolutionNote ?? null, actor.actorName],
+        [tenantId, d.requestId, d.status, d.resolutionNote ?? null, actor.actorName, isResolved],
       );
       await writeAuditEvent(
         client,

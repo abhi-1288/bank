@@ -145,11 +145,11 @@ export function BranchCustomersConsole({ permissions = [] }: { permissions?: str
             <div className="overflow-x-auto">
               <table className="w-full min-w-[920px] text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  <tr className="border-b border-line text-xs font-medium text-muted">
                     <th className="px-3 py-2.5">Customer / CIF</th>
                     <th className="px-3 py-2.5">Contact</th>
-                    <th className="px-3 py-2.5">Linked Accounts</th>
-                    <th className="px-3 py-2.5 text-right">Total Balance</th>
+                    <th className="px-3 py-2.5">Linked accounts</th>
+                    <th className="px-3 py-2.5 text-right">Total balance</th>
                     <th className="px-3 py-2.5">KYC / Status</th>
                     <th className="px-3 py-2.5">Onboarded</th>
                     <th className="px-3 py-2.5 text-right">Actions</th>
@@ -179,10 +179,10 @@ export function BranchCustomersConsole({ permissions = [] }: { permissions?: str
                             <span className="text-muted">No accounts yet</span>
                           ) : (
                             <div className="space-y-0.5">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-brand">
                                 <Link2 className="size-3" /> {count} {count === 1 ? "account" : "accounts"}
                               </span>
-                              <div className="font-mono text-[10px] text-muted">
+                              <div className="font-mono text-[11px] text-muted">
                                 {accts[0]?.accountNumber}
                                 {count > 1 ? ` +${count - 1} more` : ""}
                               </div>
@@ -259,10 +259,10 @@ export function BranchCustomersConsole({ permissions = [] }: { permissions?: str
 
 function Metric({ label, value, hint, mono }: { label: string; value: string; hint?: string; mono?: boolean }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</p>
-      <p className={`mt-1 text-xl font-bold text-ink ${mono ? "font-mono" : ""}`}>{value}</p>
-      {hint ? <p className="text-[11px] text-muted">{hint}</p> : null}
+    <div className="panel px-4 py-3.5">
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className={`tabular mt-1.5 text-[22px] font-semibold tracking-tight text-ink ${mono ? "font-mono" : ""}`}>{value}</p>
+      {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
     </div>
   );
 }

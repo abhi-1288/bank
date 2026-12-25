@@ -8,12 +8,15 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import { apiFetch } from "@/lib/http/client";
 import { formatINR, formatRateBps } from "@/lib/format";
 import type { BranchOption, Customer360Data, ProductOption } from "@/components/customers/types";
+
+const MIN_OPENING_RUPEES = 500;
 
 export interface OpenAccountTarget {
   id: string;
@@ -49,7 +52,7 @@ export function OpenAccountDialog({
   const [branchId, setBranchId] = useState("");
   const [nomineeName, setNomineeName] = useState("");
   const [nomineeRelation, setNomineeRelation] = useState("");
-  const [openingDeposit, setOpeningDeposit] = useState("0");
+  const [openingDeposit, setOpeningDeposit] = useState(String(MIN_OPENING_RUPEES));
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -63,7 +66,7 @@ export function OpenAccountDialog({
       if (!active) return;
       setError(null);
       setNotes("");
-      setOpeningDeposit("0");
+      setOpeningDeposit(String(MIN_OPENING_RUPEES));
       setBranchId(target.primaryBranchId ?? branches[0]?.id ?? "");
       setLoading(true);
     });
@@ -79,7 +82,13 @@ export function OpenAccountDialog({
         const list = (data.products ?? []).filter((p) => p.category === "DEPOSIT" || p.category === "OTHER");
         const finalProducts = list.length ? list : data.products ?? [];
         setProducts(finalProducts);
-        setProductId(finalProducts[0]?.id ?? "");
+        if (finalProducts[0]) {
+          setProductId(finalProducts[0].id);
+          const minR = Math.max(MIN_OPENING_RUPEES, (finalProducts[0].minBalancePaise ?? 0) / 100);
+          setOpeningDeposit(String(minR));
+        } else {
+          setProductId("");
+        }
         setNomineeName(data.customer.nomineeName ?? "");
         setNomineeRelation(data.customer.nomineeRelation ?? "");
         setKycReady(data.customer.status === "ACTIVE" || data.customer.kycStatus === "VERIFIED");
@@ -98,10 +107,16 @@ export function OpenAccountDialog({
   }, [target, mode, branches]);
 
   const selectedProduct = products.find((p) => p.id === productId);
+  const requiredMinRupees = Math.max(MIN_OPENING_RUPEES, (selectedProduct?.minBalancePaise ?? 0) / 100);
+  const depositValue = Number(openingDeposit);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!target) return;
+    if (!Number.isFinite(depositValue) || depositValue < requiredMinRupees) {
+      setError(`Minimum opening balance is ${formatINR(requiredMinRupees * 100)} (INR).`);
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
@@ -112,7 +127,8 @@ export function OpenAccountDialog({
 
       const payload: Record<string, unknown> = {
         productId,
-        openingDepositRupees: Number(openingDeposit) || 0,
+        currency: "INR",
+        openingDepositRupees: depositValue,
         nomineeName: nomineeName.trim() || undefined,
         nomineeRelation: nomineeRelation.trim() || undefined,
         notes: notes.trim() || undefined,
@@ -164,10 +180,10 @@ export function OpenAccountDialog({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2.25} sx={{ mt: 0.5 }}>
-            <MuiAlert severity="info" variant="outlined" sx={{ borderRadius: 2, fontSize: 12 }}>
-              Links a new account directly to existing customer <strong>{target?.fullName}</strong> (
-              <span className="font-mono">{target?.customerNo}</span>) — no duplicate user or customer row is created.
-            </MuiAlert>
+            <p className="text-xs text-muted">
+              Linked directly to <strong className="text-ink">{target?.fullName}</strong>{" "}
+              (<span className="font-mono">{target?.customerNo}</span>) · Currency: <strong className="text-ink">INR (₹)</strong> · Minimum opening balance <strong className="font-mono tabular text-ink">{formatINR(requiredMinRupees * 100)}</strong>.
+            </p>
 
             {!loading && !kycReady ? (
               <MuiAlert severity="warning" sx={{ borderRadius: 2, fontSize: 12 }}>
@@ -197,23 +213,31 @@ export function OpenAccountDialog({
                   required
                   label="Banking product"
                   value={productId}
-                  onChange={(e) => setProductId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setProductId(nextId);
+                    const nextProd = products.find((p) => p.id === nextId);
+                    const nextMin = Math.max(MIN_OPENING_RUPEES, (nextProd?.minBalancePaise ?? 0) / 100);
+                    if (!Number.isFinite(depositValue) || depositValue < nextMin) {
+                      setOpeningDeposit(String(nextMin));
+                    }
+                  }}
                 >
                   {products.map((p) => (
                     <MenuItem key={p.id} value={p.id}>
-                      {p.name} ({p.productTypeCode}) — {formatRateBps(p.interestRateBps)}
-                      {p.minBalancePaise > 0 ? ` · Min ${formatINR(p.minBalancePaise)}` : ""}
+                      {p.name} ({p.productTypeCode}) — {formatRateBps(p.interestRateBps)} · Min{" "}
+                      {formatINR(Math.max(MIN_OPENING_RUPEES * 100, p.minBalancePaise ?? 0))}
                     </MenuItem>
                   ))}
                 </TextField>
 
                 {selectedProduct ? (
-                  <p className="rounded-lg border border-line bg-surface2/60 px-3 py-2 text-[11px] text-muted">
-                    Product code <strong className="font-mono text-ink">{selectedProduct.code}</strong> · Rate{" "}
-                    <strong className="text-ink">{formatRateBps(selectedProduct.interestRateBps)}</strong> · Min balance{" "}
-                    <strong className="text-ink">{formatINR(selectedProduct.minBalancePaise)}</strong>
+                  <p className="text-xs text-muted">
+                    Code <span className="font-mono font-semibold text-ink">{selectedProduct.code}</span> · Rate{" "}
+                    <span className="tabular font-semibold text-ink">{formatRateBps(selectedProduct.interestRateBps)}</span> · Min{" "}
+                    <span className="font-mono tabular font-semibold text-ink">{formatINR(requiredMinRupees * 100)}</span>
                     {mode === "BRANCH" || selectedProduct.approvalRequired
-                      ? " · Submitted for checker approval before activation"
+                      ? " · Submitted for checker approval"
                       : " · Activates immediately"}
                   </p>
                 ) : null}
@@ -236,12 +260,20 @@ export function OpenAccountDialog({
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <TextField
-                    label="Opening deposit (₹)"
+                    required
+                    label="Opening deposit"
                     type="number"
-                    slotProps={{ htmlInput: { min: 0, step: "0.01" } }}
                     value={openingDeposit}
                     onChange={(e) => setOpeningDeposit(e.target.value)}
-                    helperText="Posted upon approval & activation"
+                    error={Number.isFinite(depositValue) && depositValue < requiredMinRupees}
+                    helperText={`Min ${formatINR(requiredMinRupees * 100)} (INR) · posted on activation`}
+                    slotProps={{
+                      htmlInput: { min: requiredMinRupees, step: "0.01", className: "tabular font-mono" },
+                      input: {
+                        startAdornment: <InputAdornment position="start">₹</InputAdornment>,
+                        endAdornment: <InputAdornment position="end">INR</InputAdornment>,
+                      },
+                    }}
                   />
                   <TextField
                     label="Nominee name"
@@ -275,7 +307,15 @@ export function OpenAccountDialog({
           <MuiButton
             type="submit"
             variant="contained"
-            disabled={saving || loading || !kycReady || products.length === 0 || !productId}
+            disabled={
+              saving ||
+              loading ||
+              !kycReady ||
+              products.length === 0 ||
+              !productId ||
+              !Number.isFinite(depositValue) ||
+              depositValue < requiredMinRupees
+            }
             startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
           >
             {saving ? "Submitting…" : mode === "BRANCH" ? "Submit for approval" : "Open account"}
