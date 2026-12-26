@@ -76,7 +76,8 @@ const en = {
     noAccount: "Need a Platform Admin account?",
     hasAccount: "Already have an account?",
     sessionTimeout: "Session inactivity warning",
-    sessionLockMessage: "Employee sessions expire after 15 minutes of inactivity.",
+    sessionLockMessage:
+      "You haven't interacted for 10 minutes. For your security, sign out now or continue your session — it will automatically sign out after 30 minutes of inactivity.",
     staySignedIn: "Continue session",
   },
   common: {
@@ -174,7 +175,8 @@ const hi: typeof en = {
     noAccount: "प्लेटफ़ॉर्म एडमिन खाता चाहिए?",
     hasAccount: "पहले से खाता है?",
     sessionTimeout: "सत्र निष्क्रियता चेतावनी",
-    sessionLockMessage: "कर्मचारी सत्र 15 मिनट की निष्क्रियता के बाद समाप्त हो जाते हैं।",
+    sessionLockMessage:
+      "आप 10 मिनट से निष्क्रिय हैं। सुरक्षा के लिए अभी साइन आउट करें या सत्र जारी रखें — 30 मिनट की निष्क्रियता के बाद सत्र स्वतः समाप्त हो जाएगा।",
     staySignedIn: "सत्र जारी रखें",
   },
   common: {

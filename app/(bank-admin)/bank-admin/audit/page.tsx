@@ -9,7 +9,7 @@ import { AuditLog } from "@/components/bank-admin/audit-log";
 export default async function BankAdminAuditPage() {
   const session = await requirePageSession("BANK_ADMIN");
   if (!session.tenantId) redirect("/bank-admin/setup");
-  const events = await getBankAuditLog(session.tenantId);
+  const audit = await getBankAuditLog(session.tenantId);
   return (
     <PortalShell
       portal="BANK_ADMIN"
@@ -17,7 +17,7 @@ export default async function BankAdminAuditPage() {
       title="Audit Log"
       subtitle="Tenant-scoped operational and identity audit events from PostgreSQL"
     >
-      <AuditLog events={events} />
+      <AuditLog initial={{ ...audit, range: "today" }} />
     </PortalShell>
   );
 }

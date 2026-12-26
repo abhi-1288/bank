@@ -11,7 +11,7 @@ export default async function BranchServiceRequestsPage() {
       portal="BRANCH"
       permission="tenant.customer.read"
       title="Service Requests"
-      subtitle="Create and track branch customer servicing tickets with full audit history"
+      subtitle="Review customer-submitted service requests, forward for verification, and approve"
     >
       <BranchServiceRequestsConsole permissions={permissions} />
     </PortalShell>

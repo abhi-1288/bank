@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeApi } from "@/lib/auth/access";
+import { badRequest } from "@/lib/http/problem";
 import { withTenant } from "@/lib/db/pool";
 import { serviceErrorResponse } from "@/lib/http/service-error";
+import { uuidSchema } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "portal.customer.access");
   if (auth.error) return auth.error;
   const tenantId = auth.session.tenantId;
   if (!tenantId) return serviceErrorResponse(new Error("TENANT_REQUIRED"), "Customer portal unavailable");
+  const requestedAccountId = request.nextUrl.searchParams.get("accountId");
+  if (requestedAccountId && !uuidSchema.safeParse(requestedAccountId).success) {
+    return badRequest("Invalid account id.");
+  }
+  const accountId = requestedAccountId || null;
 
   try {
     const data = await withTenant(tenantId, async (client) => {
@@ -119,8 +126,9 @@ export async function GET(request: NextRequest) {
              JOIN public.journal_entries j ON j.tenant_id = l.tenant_id AND j.id = l.journal_id
              JOIN public.bank_accounts a ON a.tenant_id = l.tenant_id AND a.account_number = l.account_number
             WHERE l.tenant_id = $1 AND a.customer_id = $2
+              AND ($3::uuid IS NULL OR a.id = $3)
             ORDER BY j.posted_at DESC LIMIT 10`,
-          [tenantId, customer.customer_id],
+          [tenantId, customer.customer_id, accountId],
         ),
       ]);
 

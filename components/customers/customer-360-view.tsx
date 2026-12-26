@@ -8,7 +8,6 @@ import {
   CreditCard,
   FileText,
   FileUp,
-  Headphones,
   Landmark,
   Link2,
   PenTool,
@@ -40,18 +39,6 @@ import type { BranchOption, Customer360Data } from "@/components/customers/types
 import { apiFetch } from "@/lib/http/client";
 import { formatDateTime, formatINR, formatRateBps, formatShortDate } from "@/lib/format";
 
-const SERVICE_CATEGORIES = [
-  { value: "KYC_UPDATE", label: "KYC Update" },
-  { value: "ADDRESS_CHANGE", label: "Address Change" },
-  { value: "NOMINEE_UPDATE", label: "Nominee Update" },
-  { value: "CHEQUE_BOOK", label: "Cheque Book" },
-  { value: "CARD_REQUEST", label: "Card Request" },
-  { value: "STATEMENT_REQUEST", label: "Statement Request" },
-  { value: "PASSBOOK", label: "Passbook" },
-  { value: "ACCOUNT_CLOSURE", label: "Account Closure" },
-  { value: "GENERAL_INQUIRY", label: "General Inquiry" },
-] as const;
-
 export function Customer360View({
   customerId,
   mode = "BRANCH",
@@ -72,7 +59,6 @@ export function Customer360View({
   const canOpenAccount = permissions.includes("tenant.account.create");
   const canUpdateCustomer = permissions.includes("tenant.customer.update") || permissions.includes("tenant.customer.create");
   const canVerifyKyc = permissions.includes("tenant.customer.verify");
-  const canCreateServiceReq = canUpdateCustomer || permissions.includes("portal.branch.access");
 
   const [data, setData] = useState<Customer360Data | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
@@ -92,16 +78,6 @@ export function Customer360View({
 
   // KYC submission
   const [kycSubmitting, setKycSubmitting] = useState(false);
-
-  // Service request dialog
-  const [srOpen, setSrOpen] = useState(false);
-  const [srCategory, setSrCategory] = useState<string>("GENERAL_INQUIRY");
-  const [srPriority, setSrPriority] = useState<string>("NORMAL");
-  const [srAccountId, setSrAccountId] = useState("");
-  const [srSubject, setSrSubject] = useState("");
-  const [srDescription, setSrDescription] = useState("");
-  const [srSaving, setSrSaving] = useState(false);
-  const [srError, setSrError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -190,36 +166,6 @@ export function Customer360View({
       setDocError(err instanceof Error ? err.message : "Unable to upload document.");
     } finally {
       setDocSaving(false);
-    }
-  };
-
-  const handleCreateServiceRequest = async (e: FormEvent) => {
-    e.preventDefault();
-    setSrError(null);
-    setSrSaving(true);
-    try {
-      await apiFetch("/api/v1/branch/service-requests", {
-        method: "POST",
-        body: JSON.stringify({
-          customerId,
-          accountId: srAccountId || undefined,
-          category: srCategory,
-          priority: srPriority,
-          subject: srSubject.trim(),
-          description: srDescription.trim(),
-        }),
-      });
-      setSrOpen(false);
-      setSrSubject("");
-      setSrDescription("");
-      setSrAccountId("");
-      setNotice("Service request logged and linked to this customer.");
-      await load();
-      onMutated?.();
-    } catch (err) {
-      setSrError(err instanceof Error ? err.message : "Unable to create service request.");
-    } finally {
-      setSrSaving(false);
     }
   };
 
@@ -713,17 +659,12 @@ export function Customer360View({
           {tab === 6 ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted">Customer service requests scoped to this branch.</p>
-                {canCreateServiceReq ? (
-                  <Button size="sm" onClick={() => setSrOpen(true)}>
-                    <Headphones className="size-3.5" /> New service request
-                  </Button>
-                ) : null}
+                <p className="text-xs text-muted">Service requests submitted by this customer.</p>
               </div>
               {data.serviceRequests.length === 0 ? (
                 <PortalEmptyState
                   title="No service requests"
-                  description="Log cheque book, nominee update, address change, or passbook requests here."
+                  description="Service requests raised by the customer appear here for verification and approval."
                 />
               ) : (
                 <div className="space-y-2.5">
@@ -891,76 +832,6 @@ export function Customer360View({
         </form>
       </Dialog>
 
-      {/* New Service Request Dialog */}
-      <Dialog open={srOpen} onClose={() => !srSaving && setSrOpen(false)} maxWidth="sm" fullWidth>
-        <form onSubmit={(e) => void handleCreateServiceRequest(e)}>
-          <DialogTitle sx={{ fontWeight: 700, fontSize: 18 }}>Log service request</DialogTitle>
-          <DialogContent>
-            <Stack spacing={2.25} sx={{ mt: 0.5 }}>
-              {srError ? <MuiAlert severity="error" sx={{ borderRadius: 2 }}>{srError}</MuiAlert> : null}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TextField select label="Category" value={srCategory} onChange={(e) => setSrCategory(e.target.value)}>
-                  {SERVICE_CATEGORIES.map((cat) => (
-                    <MenuItem key={cat.value} value={cat.value}>
-                      {cat.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField select label="Priority" value={srPriority} onChange={(e) => setSrPriority(e.target.value)}>
-                  <MenuItem value="LOW">Low</MenuItem>
-                  <MenuItem value="NORMAL">Normal</MenuItem>
-                  <MenuItem value="HIGH">High</MenuItem>
-                  <MenuItem value="URGENT">Urgent</MenuItem>
-                </TextField>
-              </div>
-              {data.accounts.length > 0 ? (
-                <TextField
-                  select
-                  label="Linked account (optional)"
-                  value={srAccountId}
-                  onChange={(e) => setSrAccountId(e.target.value)}
-                >
-                  <MenuItem value="">All / Customer level</MenuItem>
-                  {data.accounts.map((a) => (
-                    <MenuItem key={a.id} value={a.id}>
-                      {a.accountNumber} · {a.productName ?? "Account"}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              ) : null}
-              <TextField
-                required
-                label="Subject"
-                value={srSubject}
-                onChange={(e) => setSrSubject(e.target.value)}
-                slotProps={{ htmlInput: { minLength: 3, maxLength: 200 } }}
-              />
-              <TextField
-                required
-                multiline
-                rows={3}
-                label="Description"
-                value={srDescription}
-                onChange={(e) => setSrDescription(e.target.value)}
-                slotProps={{ htmlInput: { minLength: 5, maxLength: 1000 } }}
-              />
-            </Stack>
-          </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5 }}>
-            <MuiButton onClick={() => setSrOpen(false)} disabled={srSaving} color="inherit" variant="outlined">
-              Cancel
-            </MuiButton>
-            <MuiButton
-              type="submit"
-              variant="contained"
-              disabled={srSaving}
-              startIcon={srSaving ? <CircularProgress size={16} color="inherit" /> : undefined}
-            >
-              {srSaving ? "Saving…" : "Create request"}
-            </MuiButton>
-          </DialogActions>
-        </form>
-      </Dialog>
     </div>
   );
 }

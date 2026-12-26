@@ -4,6 +4,7 @@ import type { Session } from "@/lib/auth/session";
 import { formatAccountNumber } from "@/lib/bank-engine/math";
 import { auditActor, writeAuditEvent } from "@/lib/bank-admin/audit";
 import { assertBranchAccess, BranchScopeError, requireBranchScope } from "@/lib/banking/branch-scope";
+import { isCustomerOperativeAccountProduct } from "@/lib/banking/customer-products";
 import { withTenant } from "@/lib/db/pool";
 import { assertNotSelfApproval, hasPermission } from "@/lib/rbac/permissions";
 import { newId } from "@/lib/utils";
@@ -21,7 +22,8 @@ export class WorkflowError extends Error {
 
 export interface OpenAccountInput {
   customerId: string;
-  productId: string;
+  productId?: string;
+  productIds?: string[];
   branchId?: string;
   nomineeName?: string;
   nomineeRelation?: string;
@@ -673,6 +675,16 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
       );
     }
 
+    // Resolve every requested product. Each product gets its own bank_accounts row
+    // (its own account number), so a customer can hold FD, RD, Saving, Current etc.
+    const productIds: string[] = [];
+    if (input.productIds?.length) {
+      for (const id of input.productIds) if (!productIds.includes(id)) productIds.push(id);
+    } else if (input.productId) productIds.push(input.productId);
+    if (productIds.length === 0) {
+      throw new WorkflowError(400, "PRODUCT_NOT_FOUND", "At least one banking product is required.");
+    }
+
     const productRes = await client.query<{
       id: string;
       code: string;
@@ -685,22 +697,41 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
     }>(
       `SELECT id, code, product_type_code, name, category, min_balance_paise, approval_required, status
          FROM public.banking_products
-        WHERE tenant_id = $1 AND id = $2
-        LIMIT 1`,
-      [tenantId, input.productId],
+        WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
+      [tenantId, productIds],
     );
-    const product = productRes.rows[0];
-    if (!product || product.status !== "ACTIVE") {
-      throw new WorkflowError(400, "PRODUCT_NOT_FOUND", "Selected banking product is not active or does not exist.");
+    const products = productRes.rows;
+    if (products.length !== productIds.length || products.some((p) => p.status !== "ACTIVE")) {
+      throw new WorkflowError(400, "PRODUCT_NOT_FOUND", "One or more selected banking products are not active or do not exist.");
+    }
+    if (
+      session.portal === "CUSTOMER" &&
+      products.some(
+        (product) =>
+          !isCustomerOperativeAccountProduct({
+            category: product.category,
+            productTypeCode: product.product_type_code,
+          }),
+      )
+    ) {
+      throw new WorkflowError(
+        403,
+        "CUSTOMER_PRODUCT_NOT_AVAILABLE",
+        "Customer self-service account opening is available only for savings and current account products.",
+      );
     }
 
-    const requiredMinPaise = Math.max(minimumRequiredPaiseBase, Number(product.min_balance_paise ?? 0));
-    if (openingDepositPaise < requiredMinPaise) {
-      throw new WorkflowError(
-        400,
-        "MINIMUM_OPENING_BALANCE",
-        `Minimum opening balance for ${product.name} is ₹${(requiredMinPaise / 100).toFixed(2)} (INR).`,
-      );
+    const requiredMinByProduct = new Map<string, number>();
+    for (const product of products) {
+      const requiredMinPaise = Math.max(minimumRequiredPaiseBase, Number(product.min_balance_paise ?? 0));
+      requiredMinByProduct.set(product.id, requiredMinPaise);
+      if (openingDepositPaise < requiredMinPaise) {
+        throw new WorkflowError(
+          400,
+          "MINIMUM_OPENING_BALANCE",
+          `Minimum opening balance for ${product.name} is ₹${(requiredMinPaise / 100).toFixed(2)} (INR).`,
+        );
+      }
     }
 
     // For BRANCH employees, always force the employee's assigned branch (ignore client branchId)
@@ -724,108 +755,123 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
     const branch = branchRes.rows[0];
     if (!branch) throw new WorkflowError(400, "BRANCH_NOT_FOUND", "No active branch is available to open this account.");
 
-    const accountNumber = await generateAccountNumber(client, tenantId, branch.branch_code, product.product_type_code);
-
-    // Branch portal account openings & products requiring approval always go through maker-checker
-    const needsApproval = session.portal === "BRANCH" || product.approval_required || input.submitForApproval === true;
-    const initialStatus = needsApproval ? "PENDING_APPROVAL" : "ACTIVE";
-
     const nomineeName = input.nomineeName?.trim() || customer.nominee_name || null;
     const nomineeRelation = input.nomineeRelation?.trim() || customer.nominee_relation || null;
     const nomineeDob = input.nomineeDob?.trim() || toDateOnly(customer.nominee_dob) || null;
     const nomineeAddress = input.nomineeAddress?.trim() || customer.nominee_address || null;
 
-    const inserted = await client.query<{
+    const createdAccounts: Array<{
       id: string;
-      account_number: string;
+      customerId: string;
+      customerNo: string;
+      accountNumber: string;
       ifsc: string;
       status: string;
-      ledger_balance_paise: string;
-      opening_deposit_paise: string;
-      opened_at: Date;
-    }>(
-      `INSERT INTO public.bank_accounts
-         (tenant_id, customer_id, home_branch_id, opening_branch_id, servicing_branch_id,
-          product_id, account_number, ifsc, currency, ledger_balance_paise, opening_deposit_paise,
-          nominee_name, nominee_relation, nominee_dob, nominee_address, created_by, status)
-       VALUES ($1,$2,$3,$3,$3,$4,$5,$6,'INR',0,$7,$8,$9,$10::date,$11,$12,$13)
-       RETURNING id, account_number, ifsc, status, ledger_balance_paise, opening_deposit_paise, opened_at`,
-      [
-        tenantId,
-        customer.customer_id,
-        branch.branch_id,
-        product.id,
-        accountNumber,
-        branch.ifsc,
-        openingDepositPaise,
-        nomineeName,
-        nomineeRelation,
-        nomineeDob,
-        nomineeAddress,
-        actor.actorName,
-        initialStatus,
-      ],
-    );
-    const acct = inserted.rows[0];
+      ledgerBalancePaise: number;
+      openingDepositPaise: number;
+      productName: string;
+      branchName: string;
+      openedAt: string;
+      approvalId: string | null;
+    }> = [];
 
-    let approvalId: string | null = null;
-    if (needsApproval) {
-      const apprRes = await client.query<{ id: string }>(
-        `INSERT INTO public.approval_requests
-           (tenant_id, branch_id, action_type, title, summary, amount_paise,
-            entity_type, entity_id, maker_user_id, maker_name, status, payload_json)
-         VALUES ($1,$2,'ACCOUNT_OPEN',$3,$4,$5,'ACCOUNT',$6,$7,$8,'PENDING',$9::jsonb)
-         RETURNING id`,
+    for (const product of products) {
+      const accountNumber = await generateAccountNumber(client, tenantId, branch.branch_code, product.product_type_code);
+
+      // Branch portal account openings & products requiring approval always go through maker-checker
+      const needsApproval = session.portal === "BRANCH" || product.approval_required || input.submitForApproval === true;
+      const initialStatus = needsApproval ? "PENDING_APPROVAL" : "ACTIVE";
+
+      const inserted = await client.query<{
+        id: string;
+        account_number: string;
+        ifsc: string;
+        status: string;
+        ledger_balance_paise: string;
+        opening_deposit_paise: string;
+        opened_at: Date;
+      }>(
+        `INSERT INTO public.bank_accounts
+           (tenant_id, customer_id, home_branch_id, opening_branch_id, servicing_branch_id,
+            product_id, account_number, ifsc, currency, ledger_balance_paise, opening_deposit_paise,
+            nominee_name, nominee_relation, nominee_dob, nominee_address, created_by, status)
+         VALUES ($1,$2,$3,$3,$3,$4,$5,$6,'INR',0,$7,$8,$9,$10::date,$11,$12,$13)
+         RETURNING id, account_number, ifsc, status, ledger_balance_paise, opening_deposit_paise, opened_at`,
         [
           tenantId,
+          customer.customer_id,
           branch.branch_id,
-          `Account opening: ${product.name} · ${customer.full_name}`,
-          `${customer.customer_no} → ${acct.account_number} (${branch.name}, IFSC ${branch.ifsc})`,
-          openingDepositPaise > 0 ? openingDepositPaise : null,
-          acct.id,
-          session.userId ?? "SYSTEM",
+          product.id,
+          accountNumber,
+          branch.ifsc,
+          openingDepositPaise,
+          nomineeName,
+          nomineeRelation,
+          nomineeDob,
+          nomineeAddress,
           actor.actorName,
-          JSON.stringify({
-            customerId: customer.customer_id,
-            customerNo: customer.customer_no,
-            accountId: acct.id,
-            accountNumber: acct.account_number,
-            productId: product.id,
-            productCode: product.code,
-            productName: product.name,
-            openingDepositPaise,
-            notes: input.notes?.trim() || null,
-          }),
+          initialStatus,
         ],
       );
-      approvalId = apprRes.rows[0].id;
-    } else if (openingDepositPaise > 0) {
-      await postOpeningDepositJournal(client, tenantId, branch.branch_id, acct.id, acct.account_number, openingDepositPaise, actor.actorName);
-    }
+      const acct = inserted.rows[0];
 
-    await writeAuditEvent(
-      client,
-      tenantId,
-      actor,
-      needsApproval ? "ACCOUNT.OPEN_REQUESTED" : "ACCOUNT.OPENED",
-      "CUSTOMER",
-      customer.customer_no,
-      {
-        customerId: customer.customer_id,
-        accountId: acct.id,
-        accountNumber: acct.account_number,
-        productCode: product.code,
-        productName: product.name,
-        branchId: branch.branch_id,
-        ifsc: branch.ifsc,
-        openingDepositPaise,
-        approvalId,
-        status: initialStatus,
-      },
-    );
+      let approvalId: string | null = null;
+      if (needsApproval) {
+        const apprRes = await client.query<{ id: string }>(
+          `INSERT INTO public.approval_requests
+             (tenant_id, branch_id, action_type, title, summary, amount_paise,
+              entity_type, entity_id, maker_user_id, maker_name, status, payload_json)
+           VALUES ($1,$2,'ACCOUNT_OPEN',$3,$4,$5,'ACCOUNT',$6,$7,$8,'PENDING',$9::jsonb)
+           RETURNING id`,
+          [
+            tenantId,
+            branch.branch_id,
+            `Account opening: ${product.name} · ${customer.full_name}`,
+            `${customer.customer_no} → ${acct.account_number} (${branch.name}, IFSC ${branch.ifsc})`,
+            openingDepositPaise > 0 ? openingDepositPaise : null,
+            acct.id,
+            session.userId ?? "SYSTEM",
+            actor.actorName,
+            JSON.stringify({
+              customerId: customer.customer_id,
+              customerNo: customer.customer_no,
+              accountId: acct.id,
+              accountNumber: acct.account_number,
+              productId: product.id,
+              productCode: product.code,
+              productName: product.name,
+              openingDepositPaise,
+              notes: input.notes?.trim() || null,
+            }),
+          ],
+        );
+        approvalId = apprRes.rows[0].id;
+      } else if (openingDepositPaise > 0) {
+        await postOpeningDepositJournal(client, tenantId, branch.branch_id, acct.id, acct.account_number, openingDepositPaise, actor.actorName);
+      }
 
-    return {
-      account: {
+      await writeAuditEvent(
+        client,
+        tenantId,
+        actor,
+        needsApproval ? "ACCOUNT.OPEN_REQUESTED" : "ACCOUNT.OPENED",
+        "CUSTOMER",
+        customer.customer_no,
+        {
+          customerId: customer.customer_id,
+          accountId: acct.id,
+          accountNumber: acct.account_number,
+          productCode: product.code,
+          productName: product.name,
+          branchId: branch.branch_id,
+          ifsc: branch.ifsc,
+          openingDepositPaise,
+          approvalId,
+          status: initialStatus,
+        },
+      );
+
+      createdAccounts.push({
         id: acct.id,
         customerId: customer.customer_id,
         customerNo: customer.customer_no,
@@ -838,7 +884,26 @@ export async function openAccountForCustomer(session: Session, input: OpenAccoun
         branchName: branch.name,
         openedAt: acct.opened_at.toISOString(),
         approvalId,
+      });
+    }
+
+    const first = createdAccounts[0];
+    return {
+      account: {
+        id: first.id,
+        customerId: first.customerId,
+        customerNo: first.customerNo,
+        accountNumber: first.accountNumber,
+        ifsc: first.ifsc,
+        status: first.status,
+        ledgerBalancePaise: first.ledgerBalancePaise,
+        openingDepositPaise: first.openingDepositPaise,
+        productName: first.productName,
+        branchName: first.branchName,
+        openedAt: first.openedAt,
+        approvalId: first.approvalId,
       },
+      accounts: createdAccounts,
     };
   });
 }
@@ -968,6 +1033,7 @@ export async function decideApprovalRequest(
   session: Session,
   permissions: readonly string[],
   input: { approvalId: string; decision: "APPROVED" | "REJECTED"; comment?: string },
+  options?: { allowWorkflowManageOverride?: boolean },
 ) {
   if (!session.tenantId) throw new WorkflowError(403, "TENANT_REQUIRED", "A bank tenant session is required.");
   const tenantId = session.tenantId;
@@ -999,12 +1065,16 @@ export async function decideApprovalRequest(
     // Strict branch scope for BRANCH staff
     await assertBranchAccess(client, session, row.branch_id);
 
-    // Action-specific authorization check
-    if (row.action_type === "KYC_VERIFY" && !hasPermission(permissions, "tenant.customer.verify")) {
-      throw new WorkflowError(403, "FORBIDDEN", "You do not have permission to verify customer KYC.");
-    }
-    if (row.action_type === "ACCOUNT_OPEN" && !hasPermission(permissions, "tenant.account.approve")) {
-      throw new WorkflowError(403, "FORBIDDEN", "You do not have permission to approve account openings.");
+    // Action-specific authorization check (tenant workflow managers may oversee any queue item)
+    const workflowOverride =
+      Boolean(options?.allowWorkflowManageOverride) && hasPermission(permissions, "tenant.workflow.manage");
+    if (!workflowOverride) {
+      if (row.action_type === "KYC_VERIFY" && !hasPermission(permissions, "tenant.customer.verify")) {
+        throw new WorkflowError(403, "FORBIDDEN", "You do not have permission to verify customer KYC.");
+      }
+      if (row.action_type === "ACCOUNT_OPEN" && !hasPermission(permissions, "tenant.account.approve")) {
+        throw new WorkflowError(403, "FORBIDDEN", "You do not have permission to approve account openings.");
+      }
     }
 
     // Maker-checker conflict prevention (maker can never approve/reject own restricted request)

@@ -9,7 +9,7 @@ const schema = z.object({
   SESSION_COOKIE_NAME: z.string().default("bankapp_session"),
   REDIS_URL: z.string().min(1).optional(),
   POSTGRES_ADMIN_URL: z.string().min(1).optional(),
-  ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+  ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   ABSOLUTE_SESSION_HOURS: z.coerce.number().int().positive().default(12),
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(128).default(10),
   LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),

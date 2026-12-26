@@ -5,8 +5,17 @@ import { assertBranchAccess, BranchScopeError, requireBranchScope } from "@/lib/
 import { withTenant } from "@/lib/db/pool";
 import { badRequest, notFound, problem, validationErrors } from "@/lib/http/problem";
 import { serviceErrorResponse } from "@/lib/http/service-error";
-import { newId } from "@/lib/utils";
-import { serviceRequestCreateSchema, serviceRequestUpdateSchema } from "@/lib/validation";
+import { hasPermission } from "@/lib/rbac/permissions";
+import { serviceRequestActionSchema, serviceRequestUpdateSchema } from "@/lib/validation";
+
+const BRANCH_WORKFLOW_PERMISSIONS = ["portal.branch.access", "tenant.workflow.manage"] as const;
+
+const ACTION_PERMISSIONS: Record<string, readonly string[]> = {
+  FORWARD_TO_VERIFY: ["tenant.customer.update", ...BRANCH_WORKFLOW_PERMISSIONS],
+  VERIFY: ["tenant.customer.verify", ...BRANCH_WORKFLOW_PERMISSIONS],
+  APPROVE: ["tenant.customer.verify", "tenant.transaction.approve", ...BRANCH_WORKFLOW_PERMISSIONS],
+  REJECT: ["tenant.customer.update", "tenant.customer.verify", ...BRANCH_WORKFLOW_PERMISSIONS],
+};
 
 export async function GET(request: NextRequest) {
   const auth = await authorizeApi(request, "tenant.customer.read");
@@ -23,8 +32,11 @@ export async function GET(request: NextRequest) {
       const scopeBranchId = await requireBranchScope(client, auth.session);
       const res = await client.query(
         `SELECT sr.request_id, sr.request_ref, sr.customer_id, sr.account_id, sr.branch_id,
-                sr.category, sr.subject, sr.description, sr.priority, sr.status,
+                sr.category, sr.subject, sr.description, sr.priority, sr.status, sr.requested_by,
                 sr.created_by_name, sr.assigned_to_name, sr.resolution_note,
+                sr.forward_note, sr.forwarded_by_name, sr.forwarded_at,
+                sr.verification_note, sr.verified_by_name, sr.verified_at,
+                sr.approval_note, sr.approved_by_name, sr.approved_at,
                 sr.created_at, sr.resolved_at,
                 c.customer_no, c.full_name AS customer_name,
                 a.account_number
@@ -52,9 +64,19 @@ export async function GET(request: NextRequest) {
         description: r.description,
         priority: r.priority,
         status: r.status,
+        requestedBy: r.requested_by,
         createdByName: r.created_by_name,
         assignedToName: r.assigned_to_name,
         resolutionNote: r.resolution_note,
+        forwardNote: r.forward_note,
+        forwardedByName: r.forwarded_by_name,
+        forwardedAt: r.forwarded_at instanceof Date ? r.forwarded_at.toISOString() : r.forwarded_at,
+        verificationNote: r.verification_note,
+        verifiedByName: r.verified_by_name,
+        verifiedAt: r.verified_at instanceof Date ? r.verified_at.toISOString() : r.verified_at,
+        approvalNote: r.approval_note,
+        approvedByName: r.approved_by_name,
+        approvedAt: r.approved_at instanceof Date ? r.approved_at.toISOString() : r.approved_at,
         createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
         resolvedAt: r.resolved_at instanceof Date ? r.resolved_at.toISOString() : r.resolved_at,
       }));
@@ -68,149 +90,159 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  const auth = await authorizeApi(request, ["tenant.customer.create", "tenant.customer.update", "portal.branch.access"]);
-  if (auth.error) return auth.error;
-
-  const tenantId = auth.session.tenantId;
-  if (!tenantId) return serviceErrorResponse(new Error("TENANT_REQUIRED"), "Unable to create service request");
-
-  const body = await request.json().catch(() => null);
-  const parsed = serviceRequestCreateSchema.safeParse(body);
-  if (!parsed.success) {
-    return badRequest("Service request details are invalid.", validationErrors(parsed.error.issues));
-  }
-
-  const d = parsed.data;
-  const actor = auditActor(auth.session);
-  const requestRef = `SR-${newId().slice(0, 8).toUpperCase()}`;
-
-  try {
-    const created = await withTenant(tenantId, async (client) => {
-      const custRes = await client.query<{ customer_id: string; customer_no: string; primary_branch_id: string | null }>(
-        `SELECT customer_id, customer_no, primary_branch_id
-           FROM banking.customers
-          WHERE tenant_id = $1 AND customer_id = $2
-          LIMIT 1`,
-        [tenantId, d.customerId],
-      );
-      const customer = custRes.rows[0];
-      if (!customer) return null;
-      await assertBranchAccess(client, auth.session, customer.primary_branch_id);
-
-      let accountId: string | null = null;
-      if (d.accountId) {
-        const acctRes = await client.query<{ id: string }>(
-          `SELECT id FROM public.bank_accounts WHERE tenant_id = $1 AND id = $2 AND customer_id = $3 LIMIT 1`,
-          [tenantId, d.accountId, customer.customer_id],
-        );
-        if (!acctRes.rows[0]) {
-          throw new BranchScopeError(400, "INVALID_ACCOUNT", "Selected account does not belong to this customer.");
-        }
-        accountId = acctRes.rows[0].id;
-      }
-
-      const ins = await client.query(
-        `INSERT INTO banking.service_requests
-           (tenant_id, customer_id, account_id, branch_id, request_ref, category, subject,
-            description, priority, status, created_by_user_id, created_by_name)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'OPEN',$10,$11)
-         RETURNING request_id, request_ref, category, subject, priority, status, created_at`,
-        [
-          tenantId,
-          customer.customer_id,
-          accountId,
-          customer.primary_branch_id,
-          requestRef,
-          d.category,
-          d.subject,
-          d.description,
-          d.priority,
-          auth.session.userId ?? null,
-          actor.actorName,
-        ],
-      );
-      const row = ins.rows[0];
-
-      await writeAuditEvent(
-        client,
-        tenantId,
-        actor,
-        "SERVICE_REQUEST.CREATED",
-        "CUSTOMER",
-        customer.customer_no,
-        { customerId: customer.customer_id, requestId: row.request_id, requestRef, category: d.category },
-      );
-
-      return {
-        id: row.request_id,
-        requestRef: row.request_ref,
-        category: row.category,
-        subject: row.subject,
-        priority: row.priority,
-        status: row.status,
-        createdAt: row.created_at.toISOString(),
-      };
-    });
-
-    if (!created) return notFound("Customer not found.");
-    return NextResponse.json({ serviceRequest: created }, { status: 201 });
-  } catch (error) {
-    if (error instanceof BranchScopeError) {
-      return problem(error.status, error.code, "Service request failed", error.message);
-    }
-    return serviceErrorResponse(error, "Unable to create service request");
-  }
-}
-
 export async function PATCH(request: NextRequest) {
-  const auth = await authorizeApi(request, ["tenant.customer.update", "tenant.customer.verify", "tenant.workflow.manage"]);
+  const auth = await authorizeApi(request, [
+    "tenant.customer.update",
+    "tenant.customer.verify",
+    "tenant.transaction.approve",
+    "portal.branch.access",
+    "tenant.workflow.manage",
+  ]);
   if (auth.error) return auth.error;
 
   const tenantId = auth.session.tenantId;
   if (!tenantId) return serviceErrorResponse(new Error("TENANT_REQUIRED"), "Unable to update service request");
 
   const body = await request.json().catch(() => null);
-  const parsed = serviceRequestUpdateSchema.safeParse(body);
-  if (!parsed.success) {
-    return badRequest("Service request update is invalid.", validationErrors(parsed.error.issues));
+  const actionParsed = serviceRequestActionSchema.safeParse(body);
+  const legacyParsed = serviceRequestUpdateSchema.safeParse(body);
+  if (!actionParsed.success && !legacyParsed.success) {
+    return badRequest("Service request update is invalid.", [
+      ...validationErrors(actionParsed.error.issues),
+      ...validationErrors(legacyParsed.error.issues),
+    ]);
   }
 
-  const d = parsed.data;
+  const action = actionParsed.success ? actionParsed.data.action : null;
+  const note = actionParsed.success ? actionParsed.data.note ?? null : null;
+  const legacyStatus = legacyParsed.success ? legacyParsed.data.status : null;
+  const legacyNote = legacyParsed.success ? legacyParsed.data.resolutionNote ?? null : null;
+  const requestId = actionParsed.success
+    ? actionParsed.data.requestId
+    : legacyParsed.success
+      ? legacyParsed.data.requestId
+      : "";
   const actor = auditActor(auth.session);
+
+  if (action) {
+    const allowed = ACTION_PERMISSIONS[action];
+    if (!allowed.some((code) => hasPermission(auth.permissions, code))) {
+      return problem(403, "FORBIDDEN", "Access denied", "You do not have permission for this service request action.");
+    }
+  }
 
   try {
     const updated = await withTenant(tenantId, async (client) => {
-      const existing = await client.query<{ request_id: string; request_ref: string; branch_id: string | null }>(
-        `SELECT request_id, request_ref, branch_id FROM banking.service_requests WHERE tenant_id = $1 AND request_id = $2 LIMIT 1`,
-        [tenantId, d.requestId],
+      const existing = await client.query<{
+        request_id: string;
+        request_ref: string;
+        branch_id: string | null;
+        status: string;
+      }>(
+        `SELECT request_id, request_ref, branch_id, status FROM banking.service_requests WHERE tenant_id = $1 AND request_id = $2 LIMIT 1`,
+        [tenantId, requestId],
       );
-      if (!existing.rows[0]) return null;
-      await assertBranchAccess(client, auth.session, existing.rows[0].branch_id);
+      const current = existing.rows[0];
+      if (!current) return null;
+      await assertBranchAccess(client, auth.session, current.branch_id);
 
-      const isResolved = d.status === "RESOLVED" || d.status === "CLOSED" || d.status === "REJECTED";
+      let status = legacyStatus;
+      let auditAction = "SERVICE_REQUEST.UPDATED";
+      let resolutionNote: string | null = legacyNote;
+      let resolvedAt = false;
+      let forwardedBy: string | null = null;
+      let forwardNote: string | null = null;
+      let verifiedBy: string | null = null;
+      let verificationNote: string | null = null;
+      let approvedBy: string | null = null;
+      let approvalNote: string | null = null;
+      let assignedTo: string | null = null;
+
+      if (action === "FORWARD_TO_VERIFY") {
+        if (current.status !== "OPEN" && current.status !== "IN_PROGRESS") {
+          throw new BranchScopeError(409, "INVALID_TRANSITION", "Only open service requests can be forwarded for verification.");
+        }
+        status = "PENDING_VERIFICATION";
+        auditAction = "SERVICE_REQUEST.FORWARDED_TO_VERIFY";
+        forwardedBy = actor.actorName;
+        forwardNote = note;
+        assignedTo = "Verification Desk";
+      } else if (action === "VERIFY") {
+        if (current.status !== "PENDING_VERIFICATION") {
+          throw new BranchScopeError(409, "INVALID_TRANSITION", "Forward the request to verification before verifying it.");
+        }
+        status = "VERIFIED";
+        auditAction = "SERVICE_REQUEST.VERIFIED";
+        verifiedBy = actor.actorName;
+        verificationNote = note;
+      } else if (action === "APPROVE") {
+        if (current.status !== "VERIFIED" && current.status !== "PENDING_VERIFICATION") {
+          throw new BranchScopeError(409, "INVALID_TRANSITION", "Verify the request before approving it.");
+        }
+        status = "APPROVED";
+        auditAction = "SERVICE_REQUEST.APPROVED";
+        approvedBy = actor.actorName;
+        approvalNote = note;
+        resolutionNote = note;
+        resolvedAt = true;
+      } else if (action === "REJECT") {
+        if (["APPROVED", "RESOLVED", "CLOSED", "REJECTED"].includes(current.status)) {
+          throw new BranchScopeError(409, "INVALID_TRANSITION", "This service request is already closed.");
+        }
+        status = "REJECTED";
+        auditAction = "SERVICE_REQUEST.REJECTED";
+        resolutionNote = note;
+        resolvedAt = true;
+      } else {
+        resolvedAt = ["RESOLVED", "CLOSED", "REJECTED", "APPROVED"].includes(status ?? "");
+      }
+
       const res = await client.query(
         `UPDATE banking.service_requests
             SET status = $3,
                 resolution_note = COALESCE($4, resolution_note),
-                assigned_to_name = $5,
-                resolved_at = CASE WHEN $6::boolean THEN now() ELSE resolved_at END,
+                assigned_to_name = COALESCE($5, assigned_to_name),
+                forwarded_by_name = COALESCE($6, forwarded_by_name),
+                forwarded_at = CASE WHEN $6::text IS NOT NULL THEN now() ELSE forwarded_at END,
+                forward_note = COALESCE($7, forward_note),
+                verified_by_name = COALESCE($8, verified_by_name),
+                verified_at = CASE WHEN $8::text IS NOT NULL THEN now() ELSE verified_at END,
+                verification_note = COALESCE($9, verification_note),
+                approved_by_name = COALESCE($10, approved_by_name),
+                approved_at = CASE WHEN $10::text IS NOT NULL THEN now() ELSE approved_at END,
+                approval_note = COALESCE($11, approval_note),
+                resolved_at = CASE WHEN $12::boolean THEN now() ELSE resolved_at END,
                 updated_at = now()
           WHERE tenant_id = $1 AND request_id = $2
           RETURNING request_id, request_ref, status, resolution_note, resolved_at`,
-        [tenantId, d.requestId, d.status, d.resolutionNote ?? null, actor.actorName, isResolved],
+        [
+          tenantId,
+          requestId,
+          status,
+          resolutionNote,
+          assignedTo,
+          forwardedBy,
+          forwardNote,
+          verifiedBy,
+          verificationNote,
+          approvedBy,
+          approvalNote,
+          resolvedAt,
+        ],
       );
+
       await writeAuditEvent(
         client,
         tenantId,
         actor,
-        "SERVICE_REQUEST.UPDATED",
+        auditAction,
         "SERVICE_REQUEST",
-        existing.rows[0].request_ref,
-        { status: d.status, resolutionNote: d.resolutionNote ?? null },
+        current.request_ref,
+        { fromStatus: current.status, toStatus: status, action, note },
       );
       return res.rows[0];
     });
+
     if (!updated) return notFound("Service request not found.");
     return NextResponse.json({ ok: true, serviceRequest: updated });
   } catch (error) {

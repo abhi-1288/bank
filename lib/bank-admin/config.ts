@@ -1,6 +1,6 @@
 import "server-only";
 import { withTenant } from "@/lib/db/pool";
-import { readAuditEvents } from "@/lib/bank-admin/audit";
+import { readAuditLogPage } from "@/lib/bank-admin/audit";
 import { listOrgCatalog } from "@/lib/tenant/org-catalog";
 
 export async function getBankProductsAndNumbering(tenantId: string) {
@@ -77,5 +77,5 @@ export async function getBankAccessControl(tenantId: string) {
 }
 
 export async function getBankAuditLog(tenantId: string) {
-  return readAuditEvents(tenantId, { limit: 100 });
+  return readAuditLogPage(tenantId, { limit: 15, offset: 0, range: "today" });
 }

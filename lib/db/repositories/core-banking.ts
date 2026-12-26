@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
 import { isDbUnavailableError, query, withTenant } from "@/lib/db/pool";
 import { assertBalancedJournal, formatAccountNumber } from "@/lib/bank-engine/math";
 
@@ -59,10 +60,11 @@ export async function pgPostDoubleEntryJournal(params: {
   narration: string;
   postedBy: string;
   lines: PgJournalLineInput[];
+  client?: PoolClient;
 }): Promise<{ journalId: string; reference: string; duplicate: boolean }> {
   assertBalancedJournal(params.lines);
 
-  return withTenant(params.tenantId, async (client) => {
+  const post = async (client: PoolClient) => {
     const existing = await client.query<{ id: string; reference: string }>(
       `SELECT id, reference FROM journal_entries WHERE tenant_id = $1 AND idempotency_key = $2`,
       [params.tenantId, params.idempotencyKey],
@@ -156,7 +158,8 @@ export async function pgPostDoubleEntryJournal(params: {
     }
 
     return { journalId, reference, duplicate: false };
-  });
+  };
+  return params.client ? post(params.client) : withTenant(params.tenantId, post);
 }
 
 /**

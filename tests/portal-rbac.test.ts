@@ -60,6 +60,7 @@ describe("Portal RBAC & Role Matrix (9 required roles + Auditor)", () => {
       "/branch/approvals",
       "/branch/cash",
       "/branch/operations",
+      "/branch/notifications",
     ]);
   });
 

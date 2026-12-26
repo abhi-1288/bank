@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Avatar from "@mui/material/Avatar";
@@ -38,6 +38,8 @@ import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuBookRounded from "@mui/icons-material/MenuBookRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
 import MonitorHeartRounded from "@mui/icons-material/MonitorHeartRounded";
+import NotificationsRounded from "@mui/icons-material/NotificationsRounded";
+import SupportAgentRounded from "@mui/icons-material/SupportAgentRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import ScheduleRounded from "@mui/icons-material/ScheduleRounded";
 import SecurityRounded from "@mui/icons-material/SecurityRounded";
@@ -53,7 +55,8 @@ import { BankLogo } from "@/components/banking/visual-assets";
 import { cn } from "@/lib/utils";
 import type { Portal } from "@/lib/rbac/permissions";
 import { useApp } from "@/components/providers/app-providers";
-import { NAV_ITEMS, PORTAL_META, type IconName, type NavItem } from "@/components/layout/nav-config";
+import { NAV_ITEMS, PORTAL_META, type IconName, type NavBadgeKey, type NavItem } from "@/components/layout/nav-config";
+import { LiveNotificationsProvider, useLiveNotifications } from "@/components/layout/live-notifications";
 
 const MUI_ICONS: Record<IconName, typeof DashboardRounded> = {
   dashboard: DashboardRounded,
@@ -77,6 +80,8 @@ const MUI_ICONS: Record<IconName, typeof DashboardRounded> = {
   checkSquare: FactCheckRounded,
   code: CodeRounded,
   briefcase: WorkRounded,
+  notifications: NotificationsRounded,
+  headphones: SupportAgentRounded,
 };
 
 // **Design System Colors**
@@ -106,10 +111,18 @@ export interface ShellUser {
   roleCodes: string[];
 }
 
-const EMPLOYEE_TIMEOUT_MS = 15 * 60 * 1000;
-const WARNING_BEFORE_MS = 5 * 60 * 1000;
+const EMPLOYEE_TIMEOUT_MS = 30 * 60 * 1000;
+const IDLE_WARNING_MS = 10 * 60 * 1000;
 
-export function DashboardShell({
+export function DashboardShell(props: React.ComponentProps<typeof DashboardShellInner>) {
+  return (
+    <LiveNotificationsProvider portal={props.portal}>
+      <DashboardShellInner {...props} />
+    </LiveNotificationsProvider>
+  );
+}
+
+function DashboardShellInner({
   portal,
   user,
   permissions,
@@ -134,10 +147,14 @@ export function DashboardShell({
   const [timeoutWarning, setTimeoutWarning] = useState(false);
   const [idleRemainingSec, setIdleRemainingSec] = useState<number>(Math.floor(EMPLOYEE_TIMEOUT_MS / 1000));
   const lastActivityRef = useRef<number>(0);
+  const warningOpenRef = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme, locale, setLocale, t } = useApp();
+  const { counts: liveCounts } = useLiveNotifications();
   const meta = PORTAL_META[portal];
+
+  const badgeFor = (key?: NavBadgeKey) => (key ? liveCounts[key] : 0);
 
   const items = NAV_ITEMS[portal].filter(
     (item) => !item.permission || permissions.includes(item.permission),
@@ -151,6 +168,8 @@ export function DashboardShell({
 
   async function logout() {
     setMenuAnchor(null);
+    warningOpenRef.current = false;
+    setTimeoutWarning(false);
     try {
       sessionStorage.removeItem("bankapp:session");
       sessionStorage.removeItem("bankapp:lastActivity");
@@ -165,7 +184,20 @@ export function DashboardShell({
     }
   }
 
-  // Real 15-minute employee session inactivity monitor (sessionStorage-backed)
+  const resetActivity = useCallback(() => {
+    const ts = Date.now();
+    lastActivityRef.current = ts;
+    try {
+      sessionStorage.setItem("bankapp:lastActivity", String(ts));
+    } catch {
+      // ignore storage errors
+    }
+    warningOpenRef.current = false;
+    setTimeoutWarning(false);
+    setIdleRemainingSec(Math.floor(EMPLOYEE_TIMEOUT_MS / 1000));
+  }, []);
+
+  // Employee inactivity monitor: warn after 10 min idle, auto sign-out after 30 min idle.
   useEffect(() => {
     if (portal === "CUSTOMER") return;
 
@@ -176,11 +208,8 @@ export function DashboardShell({
     if (!stored) sessionStorage.setItem(storageKey, String(now));
 
     const persistActivity = () => {
-      const ts = Date.now();
-      lastActivityRef.current = ts;
-      sessionStorage.setItem(storageKey, String(ts));
-      setTimeoutWarning(false);
-      setIdleRemainingSec(Math.floor(EMPLOYEE_TIMEOUT_MS / 1000));
+      if (warningOpenRef.current) return;
+      resetActivity();
     };
 
     const events: Array<keyof WindowEventMap> = ["mousedown", "keydown", "scroll", "touchstart", "click"];
@@ -194,7 +223,8 @@ export function DashboardShell({
       setIdleRemainingSec(rem);
       if (idle >= EMPLOYEE_TIMEOUT_MS) {
         void logout();
-      } else if (idle >= EMPLOYEE_TIMEOUT_MS - WARNING_BEFORE_MS) {
+      } else if (idle >= IDLE_WARNING_MS) {
+        warningOpenRef.current = true;
         setTimeoutWarning(true);
       }
     };
@@ -207,7 +237,7 @@ export function DashboardShell({
       window.clearInterval(interval);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [portal]);
+  }, [portal, resetActivity]);
 
   const renderLabel = (item: NavItem) =>
     item.labelKey ? t.nav[item.labelKey] : item.label;
@@ -218,6 +248,7 @@ export function DashboardShell({
     <nav className="space-y-1" aria-label={`${t.portals[portal]} navigation`}>
       {list.map((item) => {
         const Icon = MUI_ICONS[item.icon];
+        const count = badgeFor(item.badgeKey);
         const active =
           pathname === item.href ||
           (item.href !== meta.base && item.href !== "/api-docs" && pathname.startsWith(`${item.href}/`));
@@ -228,7 +259,7 @@ export function DashboardShell({
             onClick={() => setMobileOpen(false)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap transition-all duration-150",
+              "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap transition-all duration-150",
               isCompact && "justify-center px-2",
               active
                 ? "bg-gradient-to-r from-[#102A43] to-[#1769AA] text-white shadow-sm dark:from-[#2563eb] dark:to-[#0D9488]"
@@ -240,6 +271,7 @@ export function DashboardShell({
               aria-hidden
             />
             {!isCompact ? <span className="truncate">{renderLabel(item)}</span> : null}
+            {count > 0 ? <NavBadge count={count} compact={isCompact} /> : null}
           </Link>
         );
         return isCompact ? (
@@ -330,6 +362,22 @@ export function DashboardShell({
           </div>
 
           <div className="hidden items-center gap-2 md:flex">{actions}</div>
+
+          <Tooltip title="Notifications">
+            <IconButton
+              size="small"
+              onClick={() => router.push(`${meta.base}/notifications`)}
+              aria-label={liveCounts.notifications ? `Notifications (${liveCounts.notifications} unread)` : "Notifications"}
+              sx={{ position: "relative", border: "1px solid var(--line)", borderRadius: 2.5 }}
+            >
+              <NotificationsRounded sx={{ fontSize: 18 }} />
+              {liveCounts.notifications > 0 ? (
+                <span className="absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+                  {liveCounts.notifications > 99 ? "99+" : liveCounts.notifications}
+                </span>
+              ) : null}
+            </IconButton>
+          </Tooltip>
 
           <Tooltip title="Quick jump search">
             <IconButton
@@ -444,17 +492,23 @@ export function DashboardShell({
         >
           {items.slice(0, 4).map((item) => {
             const Icon = MUI_ICONS[item.icon];
+            const count = badgeFor(item.badgeKey);
             const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-semibold whitespace-nowrap transition-colors",
+                  "relative flex min-h-11 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-semibold whitespace-nowrap transition-colors",
                   active ? "text-primary" : "text-muted",
                 )}
               >
                 <Icon sx={{ fontSize: 20 }} aria-hidden />
+                {count > 0 ? (
+                  <span className="absolute right-1 top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-none text-white">
+                    {count > 99 ? "99+" : count}
+                  </span>
+                ) : null}
                 <span className="max-w-[72px] truncate">{renderLabel(item)}</span>
               </Link>
             );
@@ -495,28 +549,68 @@ export function DashboardShell({
         </DialogContent>
       </Dialog>
 
-      {/* Employee 15-min inactivity timeout MUI Dialog */}
-      <Dialog open={timeoutWarning} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t.auth.sessionTimeout}</DialogTitle>
-        <DialogContent>
+      {/* Employee inactivity warning after 10 min idle; auto sign-out at 30 min */}
+      <Dialog
+        open={timeoutWarning}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="session-timeout-title"
+        aria-describedby="session-timeout-description"
+        slotProps={{
+          backdrop: {
+            sx: {
+              backgroundColor: "rgba(8, 18, 36, 0.42)",
+              backdropFilter: "blur(12px)",
+              WebkitBackdropFilter: "blur(12px)",
+            },
+          },
+          paper: {
+            sx: {
+              borderRadius: 3,
+              border: "1px solid color-mix(in srgb, var(--line) 70%, transparent)",
+              backgroundColor: "color-mix(in srgb, var(--surface) 82%, transparent)",
+              backdropFilter: "blur(22px)",
+              WebkitBackdropFilter: "blur(22px)",
+              boxShadow: "0 24px 64px rgba(8, 20, 40, 0.28)",
+            },
+          },
+        }}
+      >
+        <DialogTitle id="session-timeout-title" sx={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 1.25 }}>
+          <LockClockRounded sx={{ fontSize: 22, color: "var(--accent)" }} />
+          {t.auth.sessionTimeout}
+        </DialogTitle>
+        <DialogContent id="session-timeout-description" className="space-y-3">
           <p className="text-sm text-muted">{t.auth.sessionLockMessage}</p>
+          <div className="flex items-center justify-between rounded-xl border border-line bg-surface2/60 px-3.5 py-2.5">
+            <span className="text-xs font-medium text-muted">Auto sign-out in</span>
+            <span className="font-mono text-sm font-bold text-ink">{timerLabel}</span>
+          </div>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
           <Button variant="outlined" color="error" onClick={logout}>
             {t.actions.signOut}
           </Button>
-          <Button
-            variant="contained"
-            onClick={() => {
-              lastActivityRef.current = Date.now();
-              setTimeoutWarning(false);
-              setIdleRemainingSec(900);
-            }}
-          >
+          <Button variant="contained" onClick={resetActivity}>
             {t.auth.staySignedIn}
           </Button>
         </DialogActions>
       </Dialog>
     </div>
+  );
+}
+
+function NavBadge({ count, compact = false }: { count: number; compact?: boolean }) {
+  const label = count > 99 ? "99+" : String(count);
+  return (
+    <span
+      aria-label={`${count} pending`}
+      className={cn(
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-bold leading-none text-white shadow-sm",
+        compact ? "absolute -right-0.5 -top-0.5 h-4 min-w-4 px-1" : "ml-auto",
+      )}
+    >
+      {label}
+    </span>
   );
 }

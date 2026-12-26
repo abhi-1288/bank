@@ -3,6 +3,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { authorizeApi } from "@/lib/auth/access";
 import { withTenant } from "@/lib/db/pool";
+import { pgPostDoubleEntryJournal } from "@/lib/db/repositories/core-banking";
 import { calculateFdMaturityPaise, calculateLoanEmiPaise, calculateRdMaturityPaise } from "@/lib/bank-engine/math";
 import { auditActor, writeAuditEvent } from "@/lib/bank-admin/audit";
 import { badRequest, notFound, validationErrors } from "@/lib/http/problem";
@@ -158,11 +159,35 @@ export async function POST(request: NextRequest) {
         const customerId = cust.rows[0]?.customer_id;
         if (!customerId) return null;
 
-        const acct = await client.query(
-          `SELECT id FROM public.bank_accounts WHERE tenant_id = $1 AND id = $2 AND customer_id = $3 LIMIT 1`,
+        const acct = await client.query<{
+          id: string;
+          account_number: string;
+          home_branch_id: string;
+          ledger_balance_paise: string;
+          hold_balance_paise: string;
+          lien_balance_paise: string;
+          freeze_mode: string;
+        }>(
+          `SELECT id, account_number, home_branch_id, ledger_balance_paise,
+                  hold_balance_paise, lien_balance_paise, freeze_mode
+             FROM public.bank_accounts
+            WHERE tenant_id = $1 AND id = $2 AND customer_id = $3 AND status = 'ACTIVE'
+            FOR UPDATE`,
           [tenantId, payload.accountId, customerId],
         );
-        if ((acct.rowCount ?? 0) === 0) return { forbidden: true as const };
+        const sourceAccount = acct.rows[0];
+        if (!sourceAccount) return { kind: "forbidden" as const };
+
+        if (sourceAccount.freeze_mode === "DEBIT_FREEZE" || sourceAccount.freeze_mode === "FULL_FREEZE") {
+          return { kind: "frozen" as const };
+        }
+        const availablePaise =
+          BigInt(sourceAccount.ledger_balance_paise) -
+          BigInt(sourceAccount.hold_balance_paise) -
+          BigInt(sourceAccount.lien_balance_paise);
+        if (BigInt(payload.amountPaise) > availablePaise) {
+          return { kind: "insufficient_funds" as const };
+        }
 
         const inserted = await client.query<{ id: string; certificate_no: string }>(
           `INSERT INTO public.deposits
@@ -184,15 +209,42 @@ export async function POST(request: NextRequest) {
             calc.maturityAmountPaise,
           ],
         );
+        const journal = await pgPostDoubleEntryJournal({
+          client,
+          tenantId,
+          branchId: sourceAccount.home_branch_id,
+          idempotencyKey: `deposit-opening:${inserted.rows[0].id}`,
+          channel: "INTERNAL",
+          narration:
+            payload.type === "RD"
+              ? `RD first installment from ${sourceAccount.account_number} · ${certNo}`
+              : `FD principal from ${sourceAccount.account_number} · ${certNo}`,
+          postedBy: actor.actorName,
+          lines: [
+            {
+              ledgerAccountCode: "2001",
+              accountNumber: sourceAccount.account_number,
+              debitPaise: payload.amountPaise,
+              creditPaise: 0,
+            },
+            {
+              ledgerAccountCode: "2002",
+              debitPaise: 0,
+              creditPaise: payload.amountPaise,
+            },
+          ],
+        });
         await writeAuditEvent(client, tenantId, actor, `DEPOSIT.${payload.type}_OPENED`, "DEPOSIT", inserted.rows[0].id, {
           amountPaise: payload.amountPaise,
           maturityAmountPaise: calc.maturityAmountPaise,
         });
-        return inserted.rows[0];
+        return { kind: "ok" as const, deposit: inserted.rows[0], journal };
       });
       if (!result) return notFound("Customer profile not found.");
-      if ("forbidden" in result) return badRequest("Account does not belong to your profile.");
-      return NextResponse.json({ ok: true, deposit: result }, { status: 201 });
+      if (result.kind === "forbidden") return badRequest("Active source account does not belong to your profile.");
+      if (result.kind === "frozen") return badRequest("The source account is frozen and cannot be debited.");
+      if (result.kind === "insufficient_funds") return badRequest("Insufficient available balance for this deposit.");
+      return NextResponse.json({ ok: true, ...result }, { status: 201 });
     }
 
     const loanCalc = calculateLoanEmiPaise(payload.principalPaise, payload.interestRateBps, payload.tenureMonths);

@@ -26,6 +26,7 @@ export async function POST(request: NextRequest, context: Context) {
     const result = await openAccountForCustomer(auth.session, {
       customerId: parsedCustomerId.data,
       productId: parsed.data.productId,
+      productIds: parsed.data.productIds,
       // Explicitly omit branchId for BRANCH portal staff — server derives it strictly
       branchId: auth.session.portal === "BRANCH" ? undefined : parsed.data.branchId,
       nomineeName: parsed.data.nomineeName || undefined,

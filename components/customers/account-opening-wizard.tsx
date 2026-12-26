@@ -49,7 +49,7 @@ export function AccountOpeningWizard() {
 
   const [search, setSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialCustomerId);
-  const [selectedProductId, setSelectedProductId] = useState("");
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [nomineeName, setNomineeName] = useState("");
   const [nomineeRelation, setNomineeRelation] = useState("");
   const [nomineeDob, setNomineeDob] = useState("");
@@ -80,10 +80,13 @@ export function AccountOpeningWizard() {
         setCustomers(custRes.items ?? []);
         setProducts(metaRes.products ?? []);
         setAssignedBranch(metaRes.assignedBranch);
-        if (metaRes.products?.[0]) {
-          setSelectedProductId(metaRes.products[0].id);
-          const minR = Math.max(MIN_OPENING_RUPEES, (metaRes.products[0].minBalancePaise ?? 0) / 100);
-          setOpeningDeposit(String(minR));
+        if (metaRes.products?.length) {
+          setSelectedProductIds(metaRes.products.map((p) => p.id));
+          const maxMinR = Math.max(
+            MIN_OPENING_RUPEES,
+            ...metaRes.products.map((p) => (p.minBalancePaise ?? 0) / 100),
+          );
+          setOpeningDeposit(String(maxMinR));
         }
         if (initialCustomerId && (custRes.items ?? []).some((c) => c.customer_id === initialCustomerId)) {
           setSelectedCustomerId(initialCustomerId);
@@ -113,15 +116,22 @@ export function AccountOpeningWizard() {
   );
 
   const selectedCustomer = customers.find((c) => c.customer_id === selectedCustomerId) ?? null;
-  const selectedProduct = products.find((p) => p.id === selectedProductId) ?? null;
-  const requiredMinRupees = Math.max(MIN_OPENING_RUPEES, (selectedProduct?.minBalancePaise ?? 0) / 100);
+  const selectedProducts = products.filter((p) => selectedProductIds.includes(p.id));
+  const firstProduct = selectedProducts[0];
+  const requiredMinRupees = Math.max(
+    MIN_OPENING_RUPEES,
+    ...firstProduct?.minBalancePaise ? [firstProduct.minBalancePaise! / 100] : [],
+  );
   const depositValue = Number(openingDeposit);
   const isKycApproved =
     selectedCustomer != null &&
     (selectedCustomer.status === "ACTIVE" || selectedCustomer.kyc_status === "VERIFIED");
 
   const handleSelectProduct = (product: ProductOption) => {
-    setSelectedProductId(product.id);
+    const newIds = selectedProductIds.includes(product.id)
+      ? selectedProductIds.filter((id) => id !== product.id)
+      : [...selectedProductIds, product.id];
+    setSelectedProductIds(newIds);
     const minForProduct = Math.max(MIN_OPENING_RUPEES, (product.minBalancePaise ?? 0) / 100);
     if (!Number.isFinite(depositValue) || depositValue < minForProduct) {
       setOpeningDeposit(String(minForProduct));
@@ -140,7 +150,7 @@ export function AccountOpeningWizard() {
         return;
       }
     }
-    if (step === 1 && !selectedProduct) {
+    if (step === 1 && selectedProductIds.length === 0) {
       setError("Please select a banking product.");
       return;
     }
@@ -154,7 +164,7 @@ export function AccountOpeningWizard() {
   };
 
   const handleSubmit = async () => {
-    if (!selectedCustomer || !selectedProduct) return;
+    if (!selectedCustomer || selectedProductIds.length === 0) return;
     if (!Number.isFinite(depositValue) || depositValue < requiredMinRupees) {
       setError(`Minimum opening balance is ${formatINR(requiredMinRupees * 100)} (INR).`);
       return;
@@ -175,7 +185,8 @@ export function AccountOpeningWizard() {
       }>(`/api/branch/customers/${selectedCustomer.customer_id}/accounts`, {
         method: "POST",
         body: JSON.stringify({
-          productId: selectedProduct.id,
+          productId: selectedProductIds[0],
+          productIds: selectedProductIds,
           currency: "INR",
           nomineeName: nomineeName.trim() || undefined,
           nomineeRelation: nomineeRelation.trim() || undefined,
@@ -370,7 +381,7 @@ export function AccountOpeningWizard() {
                     </MuiAlert>
                   ) : (
                     products.map((p) => {
-                      const active = p.id === selectedProductId;
+                      const active = selectedProductIds.includes(p.id);
                       const minDisplayPaise = Math.max(MIN_OPENING_RUPEES * 100, p.minBalancePaise ?? 0);
                       return (
                         <button
@@ -468,7 +479,7 @@ export function AccountOpeningWizard() {
                 </div>
               ) : null}
 
-              {step === 3 && selectedCustomer && selectedProduct ? (
+              {step === 3 && selectedCustomer && selectedProductIds.length > 0 ? (
                 <div className="space-y-4">
                   <p className="text-xs text-muted">
                     Account number will be generated atomically using your bank&apos;s configured format and submitted for checker activation. Currency is set to <strong className="text-ink">Indian Rupees (₹ · INR)</strong>.
@@ -477,8 +488,8 @@ export function AccountOpeningWizard() {
                     <SummaryItem label="Customer" value={selectedCustomer.full_name} />
                     <SummaryItem label="Customer ID (CIF)" value={selectedCustomer.customer_no} mono />
                     <SummaryItem label="Existing Accounts" value={String(selectedCustomer.account_count ?? 0)} />
-                    <SummaryItem label="Selected Product" value={`${selectedProduct.name} (${selectedProduct.productTypeCode})`} />
-                    <SummaryItem label="Interest Rate" value={formatRateBps(selectedProduct.interestRateBps)} />
+                    <SummaryItem label="Selected Product" value={`${firstProduct?.name} (${firstProduct?.productTypeCode})`} />
+                    <SummaryItem label="Interest Rate" value={formatRateBps(firstProduct?.interestRateBps ?? 0)} />
                     <SummaryItem label="Opening Deposit" value={formatINR(Math.round(depositValue * 100))} mono />
                     <SummaryItem label="Currency" value="INR (₹)" />
                     <SummaryItem label="Branch" value={assignedBranch ? `${assignedBranch.branchCode} · ${assignedBranch.name}` : "—"} />

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isCustomerOperativeAccountProduct } from "@/lib/banking/customer-products";
 import {
   customerCreateSchema,
   employeeCreateSchema,
@@ -8,6 +9,14 @@ import {
 } from "@/lib/validation";
 
 describe("request validation", () => {
+  it("allows customer self-service only for savings and current products", () => {
+    expect(isCustomerOperativeAccountProduct({ category: "DEPOSIT", productTypeCode: "01" })).toBe(true);
+    expect(isCustomerOperativeAccountProduct({ category: "DEPOSIT", productTypeCode: "02" })).toBe(true);
+    expect(isCustomerOperativeAccountProduct({ category: "DEPOSIT", productTypeCode: "03" })).toBe(false);
+    expect(isCustomerOperativeAccountProduct({ category: "DEPOSIT", productTypeCode: "04" })).toBe(false);
+    expect(isCustomerOperativeAccountProduct({ category: "LENDING", productTypeCode: "05" })).toBe(false);
+  });
+
   it("accepts a valid tenant login", () => {
     const result = loginSchema.safeParse({
       email: "Teller@Synthetic.Example.Invalid",

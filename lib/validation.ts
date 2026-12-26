@@ -214,9 +214,11 @@ export const customerCreateSchema = z.object({
 export const MIN_ACCOUNT_OPENING_BALANCE_RUPEES = 500;
 export const DEFAULT_CURRENCY_CODE = "INR";
 
-export const accountOpenRequestSchema = z.object({
-  productId: uuidSchema,
-  branchId: uuidSchema.optional(),
+export const accountOpenRequestSchema = z
+  .object({
+    productId: uuidSchema.optional(),
+    productIds: z.array(uuidSchema).min(1).optional(),
+    branchId: uuidSchema.optional(),
   nomineeName: z.string().trim().max(160).optional().or(z.literal("")),
   nomineeRelation: z.string().trim().max(64).optional().or(z.literal("")),
   nomineeDob: isoDateSchema.optional().or(z.literal("")),
@@ -234,28 +236,49 @@ export const accountOpenRequestSchema = z.object({
   submitForApproval: z.boolean().optional(),
 });
 
-export const serviceRequestCreateSchema = z.object({
-  customerId: uuidSchema,
+export const serviceRequestCategorySchema = z.enum([
+  "KYC_UPDATE",
+  "ADDRESS_CHANGE",
+  "NOMINEE_UPDATE",
+  "CHEQUE_BOOK",
+  "CARD_REQUEST",
+  "STATEMENT_REQUEST",
+  "PASSBOOK",
+  "ACCOUNT_CLOSURE",
+  "GENERAL_INQUIRY",
+  "OTHER",
+]);
+
+export const serviceRequestCustomerCreateSchema = z.object({
   accountId: uuidSchema.optional().or(z.literal("")),
-  category: z.enum([
-    "KYC_UPDATE",
-    "ADDRESS_CHANGE",
-    "NOMINEE_UPDATE",
-    "CHEQUE_BOOK",
-    "CARD_REQUEST",
-    "STATEMENT_REQUEST",
-    "PASSBOOK",
-    "ACCOUNT_CLOSURE",
-    "GENERAL_INQUIRY",
-  ]),
+  category: serviceRequestCategorySchema,
   subject: z.string().trim().min(3).max(200),
   description: z.string().trim().min(5).max(1000),
   priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).default("NORMAL"),
 });
 
+export const serviceRequestCreateSchema = serviceRequestCustomerCreateSchema.extend({
+  customerId: uuidSchema,
+});
+
+export const serviceRequestActionSchema = z.object({
+  requestId: uuidSchema,
+  action: z.enum(["FORWARD_TO_VERIFY", "VERIFY", "APPROVE", "REJECT"]),
+  note: z.string().trim().max(500).optional(),
+});
+
 export const serviceRequestUpdateSchema = z.object({
   requestId: uuidSchema,
-  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED", "REJECTED"]),
+  status: z.enum([
+    "OPEN",
+    "PENDING_VERIFICATION",
+    "VERIFIED",
+    "IN_PROGRESS",
+    "APPROVED",
+    "RESOLVED",
+    "CLOSED",
+    "REJECTED",
+  ]),
   resolutionNote: z.string().trim().max(500).optional(),
 });
 
